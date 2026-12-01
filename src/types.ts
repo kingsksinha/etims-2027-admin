@@ -40,3 +40,12 @@ export interface AdminUser {
   email: string;
   role: string;
 }
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  targetId: string;
+  detail: string;
+}

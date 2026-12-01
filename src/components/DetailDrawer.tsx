@@ -1,0 +1,321 @@
+import { useEffect } from 'react';
+import {
+  CheckCircle2,
+  Clock,
+  FileText,
+  Mail,
+  Printer,
+  RefreshCw,
+  UserCheck,
+  X,
+} from 'lucide-react';
+import { buildDelegateEmailHref } from './DelegatesTable';
+import { printDelegatePass, printSubmissionPass } from '../utils/printPass';
+import type { ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
+
+interface DetailDrawerProps {
+  record: StoredSubmission | StoredDelegate | null;
+  type: 'submission' | 'delegate' | null;
+  onClose: () => void;
+  onCycleStatus: (trackingId: string, current: ReviewStatus) => void;
+  onToggleUtr: (del: StoredDelegate, current: boolean) => void;
+}
+
+export default function DetailDrawer({
+  record,
+  type,
+  onClose,
+  onCycleStatus,
+  onToggleUtr,
+}: DetailDrawerProps) {
+  useEffect(() => {
+    if (!record) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [record, onClose]);
+
+  if (!record || !type) return null;
+
+  const isSubmission = type === 'submission';
+  const sub = isSubmission ? (record as StoredSubmission) : null;
+  const del = !isSubmission ? (record as StoredDelegate) : null;
+  const recordId = sub ? sub.trackingId : del!.delegateId;
+
+  const subStatus: ReviewStatus = sub?.reviewStatus || 'Submitted';
+  const delVerified = Boolean(del?.utrVerified);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Record details">
+      <div
+        className="fixed inset-0 bg-black/30 backdrop-blur-sm animate-fade-in"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+
+      <aside className="relative z-10 h-full w-full sm:w-[480px] bg-white shadow-2xl flex flex-col animate-slide-in-right">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#E7E0D6] bg-[#FAF8F5] px-6 py-4">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="font-mono text-xs font-bold text-[#7B1123] truncate">{recordId}</span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#7B1123]/25 bg-[#7B1123]/10 px-2.5 py-0.5 text-[10px] font-mono font-bold uppercase text-[#7B1123]">
+              {isSubmission ? <FileText className="h-3 w-3" /> : <UserCheck className="h-3 w-3" />}
+              <span>{isSubmission ? 'Manuscript' : 'Delegate'}</span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close detail drawer"
+            className="rounded-lg p-1.5 text-[#57534E] hover:bg-[#E7E0D6]/50 hover:text-[#1C1917] cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
+          {sub && (
+            <>
+              <div className="space-y-2">
+                <span
+                  className={`inline-flex rounded-full px-3 py-1 text-[11px] font-mono font-bold border ${
+                    subStatus === 'Accepted'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : subStatus === 'Under Review'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-[#7B1123]/10 text-[#7B1123] border-[#7B1123]/25'
+                  }`}
+                >
+                  {subStatus}
+                </span>
+                <h3 className="font-heading text-lg font-black text-[#1C1917] leading-snug">
+                  {sub.paperTitle}
+                </h3>
+                <p className="text-xs font-semibold text-[#7B1123]">{sub.trackTitle}</p>
+              </div>
+
+              <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 space-y-2">
+                <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
+                  Corresponding Author
+                </div>
+                <div className="font-bold text-sm text-[#1C1917]">{sub.authorName}</div>
+                <div className="text-[#57534E]">{sub.institution || 'Not Provided'}</div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                  <a
+                    href={`mailto:${encodeURIComponent(sub.email)}`}
+                    className="text-[#7B1123] font-semibold hover:underline"
+                  >
+                    {sub.email}
+                  </a>
+                  {sub.phone && <span className="text-[#57534E] font-mono">{sub.phone}</span>}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">Abstract</div>
+                <div className="rounded-xl border border-[#E7E0D6] bg-white p-4 max-h-48 overflow-y-auto text-xs leading-relaxed text-[#1C1917] whitespace-pre-wrap">
+                  {sub.abstract?.trim() || 'No abstract text stored for this submission.'}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-[10px] font-mono uppercase text-[#57534E]">File Name</div>
+                  <div className="font-semibold text-[#1C1917] truncate" title={sub.fileName}>
+                    {sub.fileName || `${sub.trackingId}.pdf`}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono uppercase text-[#57534E]">File Size</div>
+                  <div className="font-mono font-semibold text-[#1C1917]">{sub.fileSize || 'N/A'}</div>
+                </div>
+                <div className="col-span-2">
+                  <div className="text-[10px] font-mono uppercase text-[#57534E]">Submitted At</div>
+                  <div className="font-mono text-[#1C1917]">{sub.submittedAt}</div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {del && (
+            <>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex rounded-full bg-[#BF982E]/15 border border-[#BF982E]/40 px-3 py-1 text-[11px] font-mono font-bold text-[#7B1123]">
+                    {del.badge}
+                  </span>
+                  <span className="font-heading text-lg font-black text-emerald-700">{del.feeAmount}</span>
+                </div>
+                <h3 className="font-heading text-xl font-black text-[#1C1917]">{del.fullName}</h3>
+                <p className="text-xs text-[#57534E]">{del.category}</p>
+              </div>
+
+              <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 space-y-2">
+                <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
+                  Contact &amp; Affiliation
+                </div>
+                <div className="font-semibold text-[#1C1917]">{del.institution}</div>
+                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                  <a
+                    href={`mailto:${encodeURIComponent(del.email)}`}
+                    className="text-[#7B1123] font-semibold hover:underline"
+                  >
+                    {del.email}
+                  </a>
+                  {del.phone && <span className="text-[#57534E] font-mono">{del.phone}</span>}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E7E0D6] bg-white p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
+                    Payment &amp; UTR Verification
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-mono font-bold border ${
+                      delVerified
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                    }`}
+                  >
+                    {delVerified ? (
+                      <>
+                        <CheckCircle2 className="h-3 w-3" />
+                        <span>UTR Verified</span>
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="h-3 w-3" />
+                        <span>Pending Check</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  <div>
+                    <div className="text-[10px] font-mono uppercase text-[#57534E]">Payment Mode</div>
+                    <div className="font-semibold text-[#1C1917]">{del.paymentMode}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] font-mono uppercase text-[#57534E]">UTR / Ref</div>
+                    <div className="font-mono font-bold text-[#1C1917]">{del.utrNumber || 'N/A'}</div>
+                  </div>
+                  {del.utrVerifiedAt && (
+                    <div className="col-span-2">
+                      <div className="text-[10px] font-mono uppercase text-[#57534E]">Verified At</div>
+                      <div className="font-mono text-emerald-700">{del.utrVerifiedAt}</div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 grid grid-cols-2 gap-3">
+                <div>
+                  <div className="text-[10px] font-mono uppercase text-[#57534E]">Presentation Role</div>
+                  <div className="font-semibold text-[#1C1917]">{del.presentationType}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-mono uppercase text-[#57534E]">Registered At</div>
+                  <div className="font-mono text-[#1C1917]">{del.registeredAt}</div>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        {/* Footer Quick Actions */}
+        <div className="border-t border-[#E7E0D6] bg-[#FAF8F5] px-6 py-4 flex flex-wrap items-center gap-2">
+          {sub && (
+            <>
+              <button
+                type="button"
+                onClick={() => onCycleStatus(sub.trackingId, subStatus)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>Cycle Status</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  printSubmissionPass({
+                    trackingId: sub.trackingId,
+                    authorName: sub.authorName,
+                    email: sub.email,
+                    phone: sub.phone || 'Not Provided',
+                    institution: sub.institution || 'NSIT / Academic Delegate',
+                    trackTitle: sub.trackTitle,
+                    paperTitle: sub.paperTitle,
+                    fileName: sub.fileName || `${sub.trackingId}.pdf`,
+                    fileSize: sub.fileSize || '2.1 MB',
+                    submittedAt: sub.submittedAt,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print Pass</span>
+              </button>
+              <a
+                href={`mailto:${encodeURIComponent(sub.email)}?subject=${encodeURIComponent(`ETIMS 2027 Manuscript Update - ${sub.trackingId}`)}`}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#1C1917]"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>Email Author</span>
+              </a>
+            </>
+          )}
+
+          {del && (
+            <>
+              <button
+                type="button"
+                onClick={() => onToggleUtr(del, delVerified)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white cursor-pointer ${
+                  delVerified ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
+                }`}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>{delVerified ? 'Mark Pending' : 'Verify UTR'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  printDelegatePass({
+                    delegateId: del.delegateId,
+                    fullName: del.fullName,
+                    email: del.email,
+                    phone: del.phone || '',
+                    institution: del.institution,
+                    category: del.category,
+                    badge: del.badge,
+                    feeAmount: del.feeAmount,
+                    presentationType: del.presentationType,
+                    paymentMode: del.paymentMode,
+                    utrNumber: del.utrNumber,
+                    utrVerified: delVerified,
+                    registeredAt: del.registeredAt,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer"
+              >
+                <Printer className="h-3.5 w-3.5" />
+                <span>Print Pass</span>
+              </button>
+              <a
+                href={buildDelegateEmailHref(del, delVerified)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#1C1917]"
+              >
+                <Mail className="h-3.5 w-3.5" />
+                <span>Email Pass</span>
+              </a>
+            </>
+          )}
+        </div>
+      </aside>
+    </div>
+  );
+}

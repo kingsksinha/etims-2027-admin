@@ -1,0 +1,58 @@
+import crypto from 'node:crypto';
+import {
+  KV_AUDIT_KEY,
+  appendKvAuditEntry,
+  getSession,
+  hasKvConfig,
+  listKvArray,
+  setAdminCors,
+} from './_utils.js';
+
+export default async function handler(req: any, res: any) {
+  setAdminCors(req, res);
+  if (req.method === 'OPTIONS') return res.status(204).end();
+
+  const session = getSession(req);
+  if (!session) {
+    return res.status(401).json({ success: false, message: 'Unauthorized' });
+  }
+
+  try {
+    if (req.method === 'GET') {
+      const entries = await listKvArray(KV_AUDIT_KEY);
+      return res.status(200).json({
+        success: true,
+        cloudSynced: hasKvConfig(),
+        entries,
+      });
+    }
+
+    if (req.method === 'POST') {
+      const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
+      const action = String(body.action || '').trim();
+      if (!action) {
+        return res.status(400).json({ success: false, message: 'action is required' });
+      }
+
+      const entry = {
+        id: typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID(),
+        timestamp:
+          typeof body.timestamp === 'string' && body.timestamp
+            ? body.timestamp
+            : new Date().toISOString(),
+        actor: String(body.actor || session.email || 'admin'),
+        action,
+        targetId: String(body.targetId || 'SYSTEM'),
+        detail: String(body.detail || ''),
+      };
+
+      const entries = await appendKvAuditEntry(entry, 100);
+      return res.status(200).json({ success: true, entry, entries });
+    }
+
+    return res.status(405).json({ success: false, message: 'Method not allowed' });
+  } catch (err: any) {
+    console.error('[admin/audit error]', err?.message || err);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+}

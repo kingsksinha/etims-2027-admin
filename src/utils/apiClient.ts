@@ -1,4 +1,4 @@
-import type { AdminUser, ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
+import type { AdminUser, AuditLogEntry, ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
 
 export async function checkSession(): Promise<AdminUser | null> {
   try {
@@ -87,4 +87,24 @@ export async function patchSubmissionStatus(
     body: JSON.stringify({ trackingId, reviewStatus }),
   });
   return res.ok;
+}
+
+export async function fetchAuditLog(): Promise<AuditLogEntry[]> {
+  try {
+    const res = await fetch('/api/audit', { credentials: 'include' });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.entries) ? data.entries : [];
+  } catch {
+    return [];
+  }
+}
+
+export function appendAuditLog(entry: AuditLogEntry): void {
+  fetch('/api/audit', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(entry),
+  }).catch(() => {});
 }

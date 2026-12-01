@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 export const COOKIE_NAME = 'etims_admin_token';
 export const KV_DELEGATES_KEY = 'etims2027:delegates';
 export const KV_SUBMISSIONS_KEY = 'etims2027:submissions';
+export const KV_AUDIT_KEY = 'etims2027:audit_log';
 
 function getJwtSecret(): string {
   return process.env.JWT_SECRET || 'etims2027-admin-local-dev-secret-change-in-vercel';
@@ -214,4 +215,23 @@ export async function patchKvItem(
     });
   }
   return matched;
+}
+
+export async function appendKvAuditEntry(entry: any, maxEntries = 100): Promise<any[]> {
+  if (!hasKvConfig()) {
+    if (!process.env.VERCEL) {
+      const current = LOCAL_DEV_STORE[KV_AUDIT_KEY] || [];
+      const next = [entry, ...current].slice(0, maxEntries);
+      LOCAL_DEV_STORE[KV_AUDIT_KEY] = next;
+      return next;
+    }
+    return [];
+  }
+  const existing = await listKvArray(KV_AUDIT_KEY);
+  const next = [entry, ...existing].slice(0, maxEntries);
+  await kvRequest(`/set/${encodeURIComponent(KV_AUDIT_KEY)}`, {
+    method: 'POST',
+    body: JSON.stringify(next),
+  });
+  return next;
 }
