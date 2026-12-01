@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   ShieldCheck,
   FileSpreadsheet,
@@ -11,6 +11,8 @@ import {
   Mail,
   X,
   RefreshCw,
+  Loader2,
+  AlertTriangle,
 } from 'lucide-react';
 import LoginScreen from './components/LoginScreen';
 import DelegatesTable, { buildDelegateEmailHref } from './components/DelegatesTable';
@@ -18,6 +20,10 @@ import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
 import AuditLogPanel from './components/AuditLogPanel';
 import DetailDrawer from './components/DetailDrawer';
+import RevenueAnalytics from './components/RevenueAnalytics';
+import SessionTimeoutGuard from './components/SessionTimeoutGuard';
+import { useToast } from './context/ToastContext';
+import { detectDuplicateUtrs, normalizeUtr } from './utils/utrDedup';
 import { RESEARCH_TRACKS } from './utils/constants';
 import { downloadCsv } from './utils/csvExport';
 import {
@@ -94,6 +100,7 @@ const DELEGATE_CSV_HEADERS = [
 ];
 
 export default function App() {
+  const { addToast } = useToast();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [user, setUser] = useState<AdminUser | null>(null);
   const [activeTab, setActiveTab] = useState<'delegates' | 'submissions' | 'checkin'>('delegates');
@@ -107,8 +114,9 @@ export default function App() {
 
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkProcessing, setBulkProcessing] = useState(false);
-  const [bulkToast, setBulkToast] = useState<{ message: string; isError?: boolean } | null>(null);
+  const [dupVerifyConfirmCount, setDupVerifyConfirmCount] = useState<number | null>(null);
   const [detailTarget, setDetailTarget] = useState<{ type: 'submission' | 'delegate'; id: string } | null>(null);
+  const flaggedUtrsRef = useRef<Set<string>>(new Set());
 
   const logAudit = useCallback(
     (action: string, targetId: string, detail: string, actorOverride?: string) => {
@@ -129,16 +137,6 @@ export default function App() {
     [user?.email]
   );
 
-  const showBulkToast = useCallback((message: string, isError = false) => {
-    setBulkToast({ message, isError });
-  }, []);
-
-  useEffect(() => {
-    if (!bulkToast) return;
-    const timer = window.setTimeout(() => setBulkToast(null), 5000);
-    return () => window.clearTimeout(timer);
-  }, [bulkToast]);
-
   const loadAllData = useCallback(async () => {
     setSyncing(true);
     try {
@@ -151,6 +149,9 @@ export default function App() {
       setDelegates(delRes.delegates);
       setSubmissions(subRes.submissions);
       setAuditEntries(auditRes);
+      return true;
+    } catch {
+      return false;
     } finally {
       setSyncing(false);
     }
@@ -191,7 +192,22 @@ export default function App() {
     [submissions]
   );
 
+  const duplicateUtrMap = useMemo(() => detectDuplicateUtrs(delegates), [delegates]);
+
+  useEffect(() => {
+    for (const [utr, ids] of duplicateUtrMap.entries()) {
+      const sig = `${utr}:${ids.join(',')}`;
+      if (!flaggedUtrsRef.current.has(sig)) {
+        flaggedUtrsRef.current.add(sig);
+        logAudit('duplicate_utr_flagged', utr, `UTR ${utr} flagged for ${ids.join(', ')}`);
+      }
+    }
+  }, [duplicateUtrMap, logAudit]);
+
   const handleToggleUtr = async (del: StoredDelegate, current: boolean) => {
+    const prevDelegates = structuredClone(delegates);
+    const prevBanner = verifiedBanner ? structuredClone(verifiedBanner) : null;
+
     const next = !current;
     const verifiedAt = next
       ? new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })
@@ -209,23 +225,43 @@ export default function App() {
       setVerifiedBanner(null);
     }
 
-    await patchDelegateRecord(del.delegateId, { utrVerified: next, utrVerifiedAt: verifiedAt });
-    logAudit(
-      `UTR ${next ? 'verified' : 'unverified'}`,
-      del.delegateId,
-      `${del.fullName} (${del.utrNumber || del.paymentMode})`
-    );
+    try {
+      const ok = await patchDelegateRecord(del.delegateId, { utrVerified: next, utrVerifiedAt: verifiedAt });
+      if (!ok) throw new Error('Server rejected UTR update');
+      addToast(
+        next ? `UTR verified for ${del.fullName}` : `UTR marked pending for ${del.fullName}`,
+        'success'
+      );
+      logAudit(
+        `UTR ${next ? 'verified' : 'unverified'}`,
+        del.delegateId,
+        `${del.fullName} (${del.utrNumber || del.paymentMode})`
+      );
+    } catch {
+      setDelegates(prevDelegates);
+      setVerifiedBanner(prevBanner);
+      addToast(`Failed to update UTR for ${del.fullName}. Changes rolled back.`, 'error');
+    }
   };
 
   const handleCycleStatus = async (trackingId: string, current: ReviewStatus) => {
+    const prevSubmissions = structuredClone(submissions);
     const next: ReviewStatus =
       current === 'Submitted' ? 'Under Review' : current === 'Under Review' ? 'Accepted' : 'Submitted';
 
     setSubmissions((prev) =>
       prev.map((s) => (s.trackingId === trackingId ? { ...s, reviewStatus: next } : s))
     );
-    await patchSubmissionStatus(trackingId, next);
-    logAudit(`Status changed to ${next}`, trackingId, `Previous: ${current}`);
+
+    try {
+      const ok = await patchSubmissionStatus(trackingId, next);
+      if (!ok) throw new Error('Server rejected status update');
+      addToast(`Manuscript ${trackingId} marked ${next}`, 'success');
+      logAudit(`Status changed to ${next}`, trackingId, `Previous: ${current}`);
+    } catch {
+      setSubmissions(prevSubmissions);
+      addToast(`Failed to update status for ${trackingId}. Changes rolled back.`, 'error');
+    }
   };
 
   const handleCheckIn = async (delegateId: string, day: 'day1' | 'day2', value: boolean) => {
@@ -275,53 +311,128 @@ export default function App() {
   const handleBulkSubmissionStatus = async (status: ReviewStatus) => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
+    const prevSubmissions = structuredClone(submissions);
+    const idSet = new Set(ids);
+
+    setSubmissions((prev) =>
+      prev.map((s) => (idSet.has(s.trackingId) ? { ...s, reviewStatus: status } : s))
+    );
     setBulkProcessing(true);
+
     try {
       const results = await Promise.allSettled(ids.map((id) => patchSubmissionStatus(id, status)));
-      const succeeded = results.filter((r) => r.status === 'fulfilled' && r.value).length;
-      showBulkToast(`✓ Updated ${succeeded} of ${ids.length} records`, succeeded === 0);
-      logAudit(`Bulk status → ${status} (${succeeded} records)`, 'BULK', `${succeeded}/${ids.length} succeeded`);
-      setSelectedIds(new Set());
-      await loadAllData();
+      const succeededIds = new Set<string>();
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled' && r.value) succeededIds.add(ids[idx]);
+      });
+
+      if (succeededIds.size === 0) {
+        setSubmissions(prevSubmissions);
+        addToast(`Failed to update ${ids.length} manuscripts. Rolled back.`, 'error');
+      } else {
+        if (succeededIds.size < ids.length) {
+          setSubmissions((prev) =>
+            prev.map((s) =>
+              idSet.has(s.trackingId) && !succeededIds.has(s.trackingId)
+                ? prevSubmissions.find((orig) => orig.trackingId === s.trackingId) || s
+                : s
+            )
+          );
+          addToast(`✓ Updated ${succeededIds.size} of ${ids.length} records (partial failure)`, 'info');
+        } else {
+          addToast(`✓ Updated ${succeededIds.size} of ${ids.length} records`, 'success');
+        }
+        logAudit(`Bulk status → ${status} (${succeededIds.size} records)`, 'BULK', `${succeededIds.size}/${ids.length} succeeded`);
+        setSelectedIds(new Set());
+        await loadAllData();
+      }
     } finally {
       setBulkProcessing(false);
     }
   };
 
-  const handleBulkVerifyUtr = async () => {
+  const executeBulkVerifyUtr = async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
-    setBulkProcessing(true);
+    const prevDelegates = structuredClone(delegates);
+    const idSet = new Set(ids);
     const verifiedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
+
+    setDelegates((prev) =>
+      prev.map((d) => (idSet.has(d.delegateId) ? { ...d, utrVerified: true, utrVerifiedAt: verifiedAt } : d))
+    );
+    setBulkProcessing(true);
+
     try {
       const results = await Promise.allSettled(
         ids.map((id) => patchDelegateRecord(id, { utrVerified: true, utrVerifiedAt: verifiedAt }))
       );
-      const succeeded = results.filter((r) => r.status === 'fulfilled' && r.value).length;
-      showBulkToast(`✓ Updated ${succeeded} of ${ids.length} records`, succeeded === 0);
-      logAudit(`Bulk UTR verified (${succeeded} records)`, 'BULK', `${succeeded}/${ids.length} succeeded`);
-      setSelectedIds(new Set());
-      await loadAllData();
+      const succeededIds = new Set<string>();
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled' && r.value) succeededIds.add(ids[idx]);
+      });
+
+      if (succeededIds.size === 0) {
+        setDelegates(prevDelegates);
+        addToast(`Failed to verify ${ids.length} delegates. Rolled back.`, 'error');
+      } else {
+        if (succeededIds.size < ids.length) {
+          setDelegates((prev) =>
+            prev.map((d) =>
+              idSet.has(d.delegateId) && !succeededIds.has(d.delegateId)
+                ? prevDelegates.find((orig) => orig.delegateId === d.delegateId) || d
+                : d
+            )
+          );
+          addToast(`✓ Updated ${succeededIds.size} of ${ids.length} records (partial failure)`, 'info');
+        } else {
+          addToast(`✓ Updated ${succeededIds.size} of ${ids.length} records`, 'success');
+        }
+        logAudit(`Bulk UTR verified (${succeededIds.size} records)`, 'BULK', `${succeededIds.size}/${ids.length} succeeded`);
+        setSelectedIds(new Set());
+        await loadAllData();
+      }
     } finally {
       setBulkProcessing(false);
     }
+  };
+
+  const handleBulkVerifyUtr = () => {
+    const selectedDelegates = delegates.filter((d) => selectedIds.has(d.delegateId));
+    const dupCount = selectedDelegates.filter((d) => {
+      const key = normalizeUtr(d.utrNumber);
+      return key ? (duplicateUtrMap.get(key)?.length || 0) > 1 : false;
+    }).length;
+
+    if (dupCount > 0) {
+      setDupVerifyConfirmCount(dupCount);
+      return;
+    }
+    executeBulkVerifyUtr();
   };
 
   const handleExportSelectedCsv = () => {
     if (activeTab === 'submissions') {
       const chosen = submissions.filter((s) => selectedIds.has(s.trackingId));
       downloadCsv('ETIMS2027_Selected_Manuscripts.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(chosen));
+      addToast(`Exported ${chosen.length} selected manuscripts`, 'info');
       logAudit(`Exported Selected Manuscripts CSV (${chosen.length} rows)`, 'CSV', 'Selected rows');
     } else if (activeTab === 'delegates') {
       const chosen = delegates.filter((d) => selectedIds.has(d.delegateId));
       downloadCsv('ETIMS2027_Selected_Delegates.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(chosen));
+      addToast(`Exported ${chosen.length} selected delegates`, 'info');
       logAudit(`Exported Selected Delegates CSV (${chosen.length} rows)`, 'CSV', 'Selected rows');
     }
   };
 
   const handleManualRefresh = async () => {
-    await loadAllData();
-    logAudit('Cloud data refreshed', 'SYNC', `${delegates.length} delegates, ${submissions.length} manuscripts`);
+    const ok = await loadAllData();
+    if (ok) {
+      addToast('Cloud data refreshed', 'info');
+      logAudit('Cloud data refreshed', 'SYNC', `${delegates.length} delegates, ${submissions.length} manuscripts`);
+    } else {
+      addToast('Failed to refresh cloud data', 'error');
+    }
   };
 
   const handleLogout = async () => {
@@ -359,6 +470,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917] py-8 sm:py-10 pb-24 px-4 sm:px-6 lg:px-8">
+      <SessionTimeoutGuard userEmail={user.email} />
       <div className="mx-auto max-w-7xl space-y-7">
         {/* Header */}
         <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E0D6] pb-6">
@@ -464,31 +576,15 @@ export default function App() {
           </div>
         </div>
 
+        {/* Revenue Analytics Mini-Dashboard */}
+        <RevenueAnalytics
+          delegates={delegates}
+          submissions={submissions}
+          auditEntries={auditEntries}
+        />
+
         {/* Collapsible Activity Audit Log */}
         <AuditLogPanel entries={auditEntries} />
-
-        {/* Bulk Action Toast */}
-        {bulkToast && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`rounded-2xl border p-4 shadow-sm flex items-center justify-between gap-3 text-xs font-bold ${
-              bulkToast.isError
-                ? 'border-red-300 bg-red-50 text-red-900'
-                : 'border-emerald-300 bg-emerald-50 text-emerald-950'
-            }`}
-          >
-            <span>{bulkToast.message}</span>
-            <button
-              type="button"
-              onClick={() => setBulkToast(null)}
-              aria-label="Dismiss bulk status notification"
-              className="rounded-lg p-1 hover:bg-black/5 cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        )}
 
         {/* UTR Verification Notification Toast */}
         {verifiedBanner && (
@@ -583,6 +679,7 @@ export default function App() {
           {activeTab === 'delegates' && (
             <DelegatesTable
               delegates={delegates}
+              duplicateUtrMap={duplicateUtrMap}
               selectedIds={selectedIds}
               onToggleSelect={handleToggleSelect}
               onToggleSelectAll={handleToggleSelectAll}
@@ -635,17 +732,17 @@ export default function App() {
                     type="button"
                     disabled={bulkProcessing}
                     onClick={() => handleBulkSubmissionStatus('Under Review')}
-                    className="rounded-xl bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
                   >
-                    Mark Under Review
+                    {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Mark Under Review'}
                   </button>
                   <button
                     type="button"
                     disabled={bulkProcessing}
                     onClick={() => handleBulkSubmissionStatus('Accepted')}
-                    className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
                   >
-                    Accept Selected
+                    {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Accept Selected'}
                   </button>
                 </>
               )}
@@ -654,9 +751,9 @@ export default function App() {
                   type="button"
                   disabled={bulkProcessing}
                   onClick={handleBulkVerifyUtr}
-                  className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
                 >
-                  Verify UTR Selected
+                  {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Verify UTR Selected'}
                 </button>
               )}
               <button
@@ -666,6 +763,53 @@ export default function App() {
                 className="rounded-xl bg-[#BF982E] hover:bg-[#a98524] px-3 py-1.5 text-xs font-bold text-[#1C1917] cursor-pointer disabled:opacity-50"
               >
                 Export Selected CSV
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Duplicate UTR Bulk Verification Confirmation Modal */}
+      {dupVerifyConfirmCount !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm duplicate UTR verification"
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-amber-300 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-heading text-base font-bold text-[#1C1917]">
+                  Duplicate UTR Warning
+                </h3>
+                <p className="text-xs text-[#57534E] leading-relaxed">
+                  ⚠ {dupVerifyConfirmCount} selected delegates share UTR numbers with other records.
+                  Verify anyway?
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDupVerifyConfirmCount(null)}
+                className="rounded-xl border border-[#E7E0D6] bg-white hover:bg-[#FAF8F5] px-4 py-2 text-xs font-bold text-[#1C1917] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDupVerifyConfirmCount(null);
+                  executeBulkVerifyUtr();
+                }}
+                className="rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Verify All
               </button>
             </div>
           </div>

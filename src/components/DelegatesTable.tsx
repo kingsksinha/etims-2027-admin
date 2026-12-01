@@ -1,7 +1,8 @@
 import { useState, useMemo, useEffect } from 'react';
-import { CheckCircle2, Clock, Mail, Printer, Search } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search } from 'lucide-react';
 import { CONVENOR } from '../utils/constants';
 import { printDelegatePass } from '../utils/printPass';
+import { normalizeUtr } from '../utils/utrDedup';
 import TableCheckbox from './TableCheckbox';
 import type { StoredDelegate } from '../types';
 
@@ -60,6 +61,7 @@ function getInitialDelegateFilter(): DelegateFilter {
 
 interface DelegatesTableProps {
   delegates: StoredDelegate[];
+  duplicateUtrMap: Map<string, string[]>;
   selectedIds: Set<string>;
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: (visibleIds: string[]) => void;
@@ -70,6 +72,7 @@ interface DelegatesTableProps {
 
 export default function DelegatesTable({
   delegates,
+  duplicateUtrMap,
   selectedIds,
   onToggleSelect,
   onToggleSelectAll,
@@ -199,12 +202,20 @@ export default function DelegatesTable({
               filtered.map((del) => {
                 const isVerified = Boolean(del.utrVerified);
                 const isSelected = selectedIds.has(del.delegateId);
+                const normUtr = normalizeUtr(del.utrNumber);
+                const sharedIds = normUtr ? duplicateUtrMap.get(normUtr) : undefined;
+                const isDuplicate = Boolean(sharedIds && sharedIds.length > 1);
+
                 return (
                   <tr
                     key={del.delegateId}
                     onClick={() => onSelectRow(del)}
                     className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-[#7B1123]/[0.04]' : 'hover:bg-[#FAF8F5]/80'
+                      isDuplicate
+                        ? 'bg-amber-50/50 hover:bg-amber-50/80'
+                        : isSelected
+                        ? 'bg-[#7B1123]/[0.04]'
+                        : 'hover:bg-[#FAF8F5]/80'
                     }`}
                   >
                     <td className="pl-5 pr-2 py-3.5" onClick={(e) => e.stopPropagation()}>
@@ -227,8 +238,33 @@ export default function DelegatesTable({
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="space-y-1.5">
-                        <div className="font-mono text-[11px] font-bold text-[#1C1917]">
-                          {del.utrNumber ? `UTR: ${del.utrNumber}` : del.paymentMode}
+                        <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#1C1917]">
+                          <span>{del.utrNumber ? `UTR: ${del.utrNumber}` : del.paymentMode}</span>
+                          {isDuplicate && sharedIds && (
+                            <span
+                              className="relative inline-flex items-center group"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                aria-label="Possible duplicate payment — verify manually"
+                                className="text-amber-500 hover:text-amber-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 rounded cursor-help"
+                              >
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                              </button>
+                              <span
+                                role="tooltip"
+                                className="pointer-events-none hidden group-hover:block group-focus-within:block absolute left-0 bottom-full mb-1.5 w-60 bg-white border border-amber-300 rounded-lg shadow-lg px-3 py-2 text-xs font-sans font-normal text-[#1C1917] z-50"
+                              >
+                                <span className="font-bold text-amber-800 block mb-0.5">
+                                  Possible duplicate payment — verify manually
+                                </span>
+                                <span className="text-[11px] text-[#57534E] font-mono break-all">
+                                  Shared by: {sharedIds.join(', ')}
+                                </span>
+                              </span>
+                            </span>
+                          )}
                         </div>
                         <button
                           type="button"
