@@ -1,0 +1,90 @@
+import type { AdminUser, ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
+
+export async function checkSession(): Promise<AdminUser | null> {
+  try {
+    const res = await fetch('/api/auth', { credentials: 'include' });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.authenticated ? data.user : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loginAdmin(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; user?: AdminUser; message?: string }> {
+  const res = await fetch('/api/auth', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, message: data?.message || 'Invalid Secretariat credentials.' };
+  }
+  return { ok: true, user: data.user };
+}
+
+export async function logoutAdmin(): Promise<void> {
+  await fetch('/api/auth', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+}
+
+export async function fetchCloudDelegates(): Promise<{
+  cloudSynced: boolean;
+  delegates: StoredDelegate[];
+}> {
+  const res = await fetch('/api/delegates', { credentials: 'include' });
+  if (!res.ok) return { cloudSynced: false, delegates: [] };
+  const data = await res.json();
+  return {
+    cloudSynced: Boolean(data?.cloudSynced),
+    delegates: Array.isArray(data?.delegates) ? data.delegates : [],
+  };
+}
+
+export async function patchDelegateRecord(
+  delegateId: string,
+  patch: Partial<
+    Pick<
+      StoredDelegate,
+      'utrVerified' | 'utrVerifiedAt' | 'checkedInDay1' | 'checkedInDay2' | 'checkedInAt'
+    >
+  >
+): Promise<boolean> {
+  const res = await fetch('/api/delegates', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ delegateId, ...patch }),
+  });
+  return res.ok;
+}
+
+export async function fetchCloudSubmissions(): Promise<{
+  cloudSynced: boolean;
+  submissions: StoredSubmission[];
+}> {
+  const res = await fetch('/api/submissions', { credentials: 'include' });
+  if (!res.ok) return { cloudSynced: false, submissions: [] };
+  const data = await res.json();
+  return {
+    cloudSynced: Boolean(data?.cloudSynced),
+    submissions: Array.isArray(data?.submissions) ? data.submissions : [],
+  };
+}
+
+export async function patchSubmissionStatus(
+  trackingId: string,
+  reviewStatus: ReviewStatus
+): Promise<boolean> {
+  const res = await fetch('/api/submissions', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trackingId, reviewStatus }),
+  });
+  return res.ok;
+}
