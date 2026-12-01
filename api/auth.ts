@@ -1,10 +1,24 @@
 import crypto from 'node:crypto';
-import { COOKIE_NAME, getSession, setAdminCors, signJwt } from './_utils.js';
+import {
+  COOKIE_NAME,
+  checkLoginRateLimit,
+  clearFailedLogins,
+  getSession,
+  recordFailedLogin,
+  setAdminCors,
+  signJwt,
+} from './_utils.js';
 
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
   return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+}
+
+function getClientIp(req: any): string {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const first = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0] : '';
+  return (first || req.socket?.remoteAddress || 'unknown').trim();
 }
 
 function verifyPassword(input: string): boolean {
@@ -13,11 +27,13 @@ function verifyPassword(input: string): boolean {
     const digest = crypto.createHash('sha256').update(input).digest('hex');
     return safeCompare(digest, sha256Hash);
   }
-  const expected = process.env.ADMIN_PASSWORD || 'ETIMS@2027';
-  return safeCompare(input, expected);
+  const expected = process.env.ADMIN_PASSWORD?.trim();
+  if (expected) return safeCompare(input, expected);
+  if (process.env.VERCEL) return false;
+  return safeCompare(input, 'ETIMS@2027');
 }
 
-export default function handler(req: any, res: any) {
+export default async function handler(req: any, res: any) {
   setAdminCors(req, res);
 
   if (req.method === 'OPTIONS') {
@@ -35,22 +51,38 @@ export default function handler(req: any, res: any) {
     return;
   }
 
+  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+
   if (req.method === 'POST') {
+    const ip = getClientIp(req);
+    const rate = await checkLoginRateLimit(ip);
+    if (!rate.allowed) {
+      res.setHeader('Retry-After', String(rate.retryAfterSec || 900));
+      res.status(429).json({
+        success: false,
+        message: 'Too many failed login attempts. Please try again in 15 minutes.',
+      });
+      return;
+    }
+
     const { email, password } = req.body || {};
-    const expectedEmail = (process.env.ADMIN_EMAIL || 'admin@nsiterp.in').trim().toLowerCase();
+    const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    const expectedEmail = configuredEmail || (process.env.VERCEL ? '' : 'admin@nsiterp.in');
 
     if (
+      !expectedEmail ||
       typeof email !== 'string' ||
       typeof password !== 'string' ||
       !safeCompare(email.trim().toLowerCase(), expectedEmail) ||
       !verifyPassword(password)
     ) {
+      await recordFailedLogin(ip);
       res.status(401).json({ success: false, message: 'Invalid Secretariat credentials.' });
       return;
     }
 
+    await clearFailedLogins(ip);
     const token = signJwt({ email: expectedEmail, role: 'Secretariat Convenor' });
-    const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
     res.setHeader(
       'Set-Cookie',
       `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=28800; SameSite=Strict${isProd ? '; Secure' : ''}`
@@ -63,7 +95,10 @@ export default function handler(req: any, res: any) {
   }
 
   if (req.method === 'DELETE') {
-    res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict`);
+    res.setHeader(
+      'Set-Cookie',
+      `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict${isProd ? '; Secure' : ''}`
+    );
     res.status(200).json({ success: true });
     return;
   }

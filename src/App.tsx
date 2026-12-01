@@ -149,9 +149,13 @@ export default function App() {
       setDelegates(delRes.delegates);
       setSubmissions(subRes.submissions);
       setAuditEntries(auditRes);
-      return true;
+      return {
+        ok: true,
+        delegatesCount: delRes.delegates.length,
+        submissionsCount: subRes.submissions.length,
+      };
     } catch {
-      return false;
+      return { ok: false, delegatesCount: 0, submissionsCount: 0 };
     } finally {
       setSyncing(false);
     }
@@ -265,13 +269,21 @@ export default function App() {
   };
 
   const handleCheckIn = async (delegateId: string, day: 'day1' | 'day2', value: boolean) => {
+    const prevDelegates = structuredClone(delegates);
     const checkedInAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
     const patch = day === 'day1' ? { checkedInDay1: value, checkedInAt } : { checkedInDay2: value, checkedInAt };
 
     setDelegates((prev) =>
       prev.map((d) => (d.delegateId === delegateId ? { ...d, ...patch } : d))
     );
-    await patchDelegateRecord(delegateId, patch);
+    try {
+      const ok = await patchDelegateRecord(delegateId, patch);
+      if (!ok) throw new Error('Check-in failed');
+      addToast(`${day === 'day1' ? 'Day 1' : 'Day 2'} check-in updated for ${delegateId}`, 'success');
+    } catch {
+      setDelegates(prevDelegates);
+      addToast(`Failed to update check-in for ${delegateId}. Rolled back.`, 'error');
+    }
   };
 
   const handleTabChange = (tab: 'delegates' | 'submissions' | 'checkin') => {
@@ -426,10 +438,10 @@ export default function App() {
   };
 
   const handleManualRefresh = async () => {
-    const ok = await loadAllData();
-    if (ok) {
+    const res = await loadAllData();
+    if (res.ok) {
       addToast('Cloud data refreshed', 'info');
-      logAudit('Cloud data refreshed', 'SYNC', `${delegates.length} delegates, ${submissions.length} manuscripts`);
+      logAudit('Cloud data refreshed', 'SYNC', `${res.delegatesCount} delegates, ${res.submissionsCount} manuscripts`);
     } else {
       addToast('Failed to refresh cloud data', 'error');
     }
@@ -437,6 +449,11 @@ export default function App() {
 
   const handleLogout = async () => {
     logAudit('Sign out', user?.email || 'admin', 'Secretariat session ended');
+    try {
+      sessionStorage.removeItem('etims_admin_locked');
+    } catch {
+      // ignore
+    }
     await logoutAdmin();
     setUser(null);
   };

@@ -35,15 +35,15 @@ export default async function handler(req: any, res: any) {
       }
 
       const entry = {
-        id: typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID(),
+        id: typeof body.id === 'string' && body.id ? body.id.slice(0, 64) : crypto.randomUUID(),
         timestamp:
           typeof body.timestamp === 'string' && body.timestamp
-            ? body.timestamp
+            ? body.timestamp.slice(0, 64)
             : new Date().toISOString(),
-        actor: String(body.actor || session.email || 'admin'),
-        action,
-        targetId: String(body.targetId || 'SYSTEM'),
-        detail: String(body.detail || ''),
+        actor: session.email,
+        action: action.slice(0, 120),
+        targetId: String(body.targetId || 'SYSTEM').slice(0, 80),
+        detail: String(body.detail || '').slice(0, 240),
       };
 
       const entries = await appendKvAuditEntry(entry, 100);

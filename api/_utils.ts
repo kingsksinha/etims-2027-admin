@@ -6,7 +6,12 @@ export const KV_SUBMISSIONS_KEY = 'etims2027:submissions';
 export const KV_AUDIT_KEY = 'etims2027:audit_log';
 
 function getJwtSecret(): string {
-  return process.env.JWT_SECRET || 'etims2027-admin-local-dev-secret-change-in-vercel';
+  const secret = process.env.JWT_SECRET?.trim();
+  if (secret) return secret;
+  if (process.env.VERCEL) {
+    throw new Error('JWT_SECRET environment variable is required in production.');
+  }
+  return 'etims2027-admin-local-dev-secret-change-in-vercel';
 }
 
 function base64UrlEncode(input: string | Buffer): string {
@@ -76,12 +81,19 @@ export function getSession(req: any): { email: string; role: string } | null {
 }
 
 export function setAdminCors(req: any, res: any): void {
-  const allowedOrigin = process.env.ADMIN_CORS_ORIGIN || req.headers?.origin || '';
-  if (allowedOrigin) {
-    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
+  const requestOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
+  const configuredOrigin = process.env.ADMIN_CORS_ORIGIN?.trim();
+  const hostOrigin = req.headers?.host ? `https://${req.headers.host}` : '';
+  const isAllowed =
+    (configuredOrigin && requestOrigin === configuredOrigin) ||
+    (hostOrigin && requestOrigin === hostOrigin) ||
+    (!process.env.VERCEL && /^https?:\/\/localhost(:\d+)?$/.test(requestOrigin));
+
+  if (isAllowed && requestOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
     res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,POST,DELETE');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 }
@@ -170,6 +182,71 @@ async function kvRequest(path: string, init?: { method?: string; body?: string }
   });
   if (!res.ok) throw new Error(`KV error ${res.status}`);
   return res.json();
+}
+
+const LOCAL_RATE_LIMIT = new Map<string, { count: number; resetAt: number }>();
+
+export async function checkLoginRateLimit(ip: string): Promise<{ allowed: boolean; retryAfterSec?: number }> {
+  const maxAttempts = 10;
+  const windowSec = 15 * 60;
+  const key = `etims2027:ratelimit:login:${ip}`;
+
+  if (!hasKvConfig()) {
+    const now = Date.now();
+    const entry = LOCAL_RATE_LIMIT.get(key);
+    if (!entry || entry.resetAt <= now) return { allowed: true };
+    if (entry.count >= maxAttempts) {
+      return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+    }
+    return { allowed: true };
+  }
+
+  try {
+    const data = await kvRequest(`/get/${encodeURIComponent(key)}`);
+    const count = data?.result ? parseInt(String(data.result), 10) : 0;
+    if (count >= maxAttempts) {
+      return { allowed: false, retryAfterSec: windowSec };
+    }
+    return { allowed: true };
+  } catch {
+    return { allowed: true };
+  }
+}
+
+export async function recordFailedLogin(ip: string): Promise<void> {
+  const windowSec = 15 * 60;
+  const key = `etims2027:ratelimit:login:${ip}`;
+
+  if (!hasKvConfig()) {
+    const now = Date.now();
+    const entry = LOCAL_RATE_LIMIT.get(key);
+    if (!entry || entry.resetAt <= now) {
+      LOCAL_RATE_LIMIT.set(key, { count: 1, resetAt: now + windowSec * 1000 });
+    } else {
+      entry.count += 1;
+    }
+    return;
+  }
+
+  try {
+    await kvRequest(`/incr/${encodeURIComponent(key)}`, { method: 'POST' });
+    await kvRequest(`/expire/${encodeURIComponent(key)}/${windowSec}`, { method: 'POST' });
+  } catch {
+    // ignore rate-limit write errors
+  }
+}
+
+export async function clearFailedLogins(ip: string): Promise<void> {
+  const key = `etims2027:ratelimit:login:${ip}`;
+  if (!hasKvConfig()) {
+    LOCAL_RATE_LIMIT.delete(key);
+    return;
+  }
+  try {
+    await kvRequest(`/del/${encodeURIComponent(key)}`, { method: 'POST' });
+  } catch {
+    // ignore
+  }
 }
 
 export async function listKvArray(kvKey: string): Promise<any[]> {
