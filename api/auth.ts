@@ -65,17 +65,31 @@ export default async function handler(req: any, res: any) {
       return;
     }
 
-    const { email, password } = req.body || {};
+    let rawBody: any = {};
+    try {
+      rawBody = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+    } catch {
+      rawBody = {};
+    }
+    const { email, password } = rawBody;
     const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
     const expectedEmail = configuredEmail || (process.env.VERCEL ? '' : 'admin@nsiterp.in');
 
-    if (
-      !expectedEmail ||
-      typeof email !== 'string' ||
-      typeof password !== 'string' ||
-      !safeCompare(email.trim().toLowerCase(), expectedEmail) ||
-      !verifyPassword(password)
-    ) {
+    const emailOk =
+      Boolean(expectedEmail) &&
+      typeof email === 'string' &&
+      safeCompare(email.trim().toLowerCase(), expectedEmail);
+    const passwordOk = typeof password === 'string' && verifyPassword(password);
+
+    if (!emailOk || !passwordOk) {
+      const reason = !expectedEmail
+        ? 'missing_ADMIN_EMAIL'
+        : !emailOk
+        ? 'email_mismatch'
+        : !process.env.ADMIN_PASSWORD?.trim() && !process.env.ADMIN_PASSWORD_SHA256?.trim() && process.env.VERCEL
+        ? 'missing_ADMIN_PASSWORD'
+        : 'password_mismatch';
+      console.warn('[admin/auth 401]', { reason });
       await recordFailedLogin(ip);
       res.status(401).json({ success: false, message: 'Invalid Secretariat credentials.' });
       return;
