@@ -1,0 +1,95 @@
+# ETIMS 2027 — Secretariat Admin Portal Guide
+
+This guide covers both **daily operations** (for the Organizing Committee, Finance Desk, and Convenors) and **hosting/deployment** (for the IT team on Vercel, a custom `nsiterp.in` domain, or a self-hosted Node.js server).
+
+---
+
+## Part 1: Daily Operations Guide (Organizing Committee & Finance Desk)
+
+You do **not** need GitHub, Vercel, or any coding tools for daily conference work. Just open your Admin Portal URL in any browser and sign in with your Secretariat email and password.
+
+### 1. Signing In & Session Security
+* Enter your **Secretariat Email** and **Access Password** to unlock the console.
+* **Idle Protection:** After **25 minutes** of inactivity, an amber warning banner appears with a 5-minute countdown (click **Stay Active** to continue). After **30 minutes** of inactivity, the screen locks automatically — enter your password to resume.
+* **Shared Computers:** Always click **Sign Out** in the top-right corner when leaving a shared desk computer.
+
+### 2. Verifying Delegate Payments (Finance Desk)
+1. Open the **Delegates & Finance** tab and click the **`Pending UTR`** filter chip.
+2. Cross-check the 12-character **UTR / Reference Number** against the NSIT bank statement.
+   * **Duplicate UTR Warning (⚠️):** If two delegates submit the same UTR number, the row turns light amber and shows a **⚠️** icon. Hover over the icon (or click the row) to see which Delegate IDs share that UTR before approving.
+3. Click **`Pending Check`** on a single row to mark it **`UTR Verified`**.
+   * **Bulk Verify:** Tick the checkboxes on multiple verified rows and click **`Verify UTR Selected`** in the bottom bar.
+4. Click **`Email Pass`** to open a pre-filled confirmation email to the delegate, or **`Print`** to print/save their official QR pass.
+
+### 3. Reviewing Manuscripts (Technical Committee)
+1. Open the **Manuscripts** tab and use the **`Submitted`**, **`Under Review`**, or **`Accepted`** filter chips (or the search box).
+2. **Click any row** to open the right-side Detail Drawer and read the full abstract, author email, phone, institution, and file details.
+3. Click a manuscript's status pill to cycle **Submitted → Under Review → Accepted**, or select multiple rows and click **`Mark Under Review`** / **`Accept Selected`** in the bottom bar.
+
+### 4. Event-Day Registration Desk (QR Check-In)
+1. Open the **Event-Day QR Check-In** tab on a laptop or tablet at the venue desk.
+2. Search or scan a delegate's Pass ID to mark **Day 1** and **Day 2** attendance.
+
+### 5. Excel Reports & Activity Audit Trail
+* **Export CSV:** Click **`Manuscripts CSV`** or **`Finance CSV`** at the top for the full dataset, or select specific rows and click **`Export Selected CSV`**.
+* **Activity Audit Trail:** Click the **Activity Audit Trail** bar below the KPI cards to view a timestamped log of who verified UTRs, changed paper statuses, exported CSVs, or signed in/out.
+
+---
+
+## Part 2: Hosting & IT Setup Guide
+
+Both portals share **one Upstash Redis database** (`KV_REST_API_URL` and `KV_REST_API_TOKEN`) and require **Node.js >= 20**.
+
+### Required Environment Variables (Admin Portal)
+| Variable | Purpose |
+| :--- | :--- |
+| `ADMIN_EMAIL` | Secretariat login email (e.g. `admin@nsiterp.in`) |
+| `ADMIN_PASSWORD` | Secretariat login password (use a strong password) |
+| `JWT_SECRET` | Random 32+ character secret used to sign session cookies |
+| `KV_REST_API_URL` | Shared Upstash Redis REST URL |
+| `KV_REST_API_TOKEN` | Shared Upstash Redis REST Token |
+| `ADMIN_CORS_ORIGIN` | *(Optional)* Custom domain origin if behind a reverse proxy (e.g. `https://admin-etims2027.nsiterp.in`) |
+
+> **Important:** In production (`NODE_ENV=production` or on Vercel), the server fails closed if `ADMIN_EMAIL`, `ADMIN_PASSWORD`, or `JWT_SECRET` is missing.
+
+---
+
+### Option A: Custom Domain (`nsiterp.in`) + Vercel + Upstash *(Recommended)*
+1. **Upstash Database:** Create a free Redis database at `console.upstash.com` (or via Vercel **Storage**).
+2. **Public Site (`etims-2027`):**
+   * Root Directory: `client`
+   * Connect the Upstash database (`KV_REST_API_URL`, `KV_REST_API_TOKEN`).
+   * Add custom domain (e.g. `etims2027.nsiterp.in`) and point a `CNAME` record in DNS to `cname.vercel-dns.com`.
+3. **Admin Portal (`etims-2027-admin`):**
+   * Root Directory: `.`
+   * Connect the **same** Upstash database (`KV_REST_API_URL`, `KV_REST_API_TOKEN`).
+   * Add `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `JWT_SECRET` as **Secret** environment variables.
+   * Add custom domain (e.g. `admin-etims2027.nsiterp.in`) and point a `CNAME` record in DNS to `cname.vercel-dns.com`.
+
+---
+
+### Option B: Self-Hosting on Any Linux VPS / Node.js Server
+> Basic PHP/static-only shared hosting cannot run the `/api/*` endpoints. Use any VPS or cloud host with **Node.js >= 20**.
+
+1. Clone the repository and install dependencies:
+   ```bash
+   git clone https://github.com/kingsksinha/etims-2027-admin.git
+   cd etims-2027-admin
+   npm install
+   ```
+2. Create a `.env` file in the project root with the 5 required variables above (plus `PORT=3000` and `NODE_ENV=production`).
+3. Build both the React frontend (`dist/`) and API handlers (`dist-api/`):
+   ```bash
+   npm run build
+   ```
+4. Start the portal (use `pm2` or `systemd` in production):
+   ```bash
+   NODE_ENV=production PORT=3000 npm start
+   ```
+5. Put **Nginx** or **Caddy** in front with HTTPS (`https://admin-etims2027.nsiterp.in` → `http://127.0.0.1:3000`).
+
+---
+
+### Rotating the Admin Password
+* **On Vercel:** Go to **Settings → Environment Variables → `ADMIN_PASSWORD`**, save the new value, then go to **Deployments → `⋯` → Redeploy**.
+* **On VPS:** Update `ADMIN_PASSWORD` in `.env` and restart the Node process (`pm2 restart etims-admin`).
