@@ -4,6 +4,7 @@ import {
   checkLoginRateLimit,
   clearFailedLogins,
   getSession,
+  isProductionEnv,
   recordFailedLogin,
   setAdminCors,
   signJwt,
@@ -29,7 +30,7 @@ function verifyPassword(input: string): boolean {
   }
   const expected = process.env.ADMIN_PASSWORD?.trim();
   if (expected) return safeCompare(input, expected);
-  if (process.env.VERCEL) return false;
+  if (isProductionEnv()) return false;
   return safeCompare(input, 'ETIMS@2027');
 }
 
@@ -51,7 +52,7 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const isProd = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+  const isProd = isProductionEnv();
 
   if (req.method === 'POST') {
     const ip = getClientIp(req);
@@ -73,7 +74,7 @@ export default async function handler(req: any, res: any) {
     }
     const { email, password } = rawBody;
     const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-    const expectedEmail = configuredEmail || (process.env.VERCEL ? '' : 'admin@nsiterp.in');
+    const expectedEmail = configuredEmail || (isProd ? '' : 'admin@nsiterp.in');
 
     const emailOk =
       Boolean(expectedEmail) &&
@@ -86,7 +87,7 @@ export default async function handler(req: any, res: any) {
         ? 'missing_ADMIN_EMAIL'
         : !emailOk
         ? 'email_mismatch'
-        : !process.env.ADMIN_PASSWORD?.trim() && !process.env.ADMIN_PASSWORD_SHA256?.trim() && process.env.VERCEL
+        : !process.env.ADMIN_PASSWORD?.trim() && !process.env.ADMIN_PASSWORD_SHA256?.trim() && isProd
         ? 'missing_ADMIN_PASSWORD'
         : 'password_mismatch';
       console.warn('[admin/auth 401]', { reason });

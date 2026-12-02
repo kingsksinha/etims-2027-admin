@@ -5,10 +5,14 @@ export const KV_DELEGATES_KEY = 'etims2027:delegates';
 export const KV_SUBMISSIONS_KEY = 'etims2027:submissions';
 export const KV_AUDIT_KEY = 'etims2027:audit_log';
 
+export function isProductionEnv(): boolean {
+  return process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
+}
+
 function getJwtSecret(): string {
   const secret = process.env.JWT_SECRET?.trim();
   if (secret) return secret;
-  if (process.env.VERCEL) {
+  if (isProductionEnv()) {
     throw new Error('JWT_SECRET environment variable is required in production.');
   }
   return 'etims2027-admin-local-dev-secret-change-in-vercel';
@@ -87,7 +91,7 @@ export function setAdminCors(req: any, res: any): void {
   const isAllowed =
     (configuredOrigin && requestOrigin === configuredOrigin) ||
     (hostOrigin && requestOrigin === hostOrigin) ||
-    (!process.env.VERCEL && /^https?:\/\/localhost(:\d+)?$/.test(requestOrigin));
+    (!isProductionEnv() && /^https?:\/\/localhost(:\d+)?$/.test(requestOrigin));
 
   if (isAllowed && requestOrigin) {
     res.setHeader('Access-Control-Allow-Origin', requestOrigin);
@@ -251,7 +255,7 @@ export async function clearFailedLogins(ip: string): Promise<void> {
 
 export async function listKvArray(kvKey: string): Promise<any[]> {
   if (!hasKvConfig()) {
-    if (!process.env.VERCEL) return LOCAL_DEV_STORE[kvKey] || [];
+    if (!isProductionEnv()) return LOCAL_DEV_STORE[kvKey] || [];
     return [];
   }
   const data = await kvRequest(`/get/${encodeURIComponent(kvKey)}`);
@@ -267,7 +271,7 @@ export async function patchKvItem(
   patch: Record<string, any>
 ): Promise<any | null> {
   if (!hasKvConfig()) {
-    if (!process.env.VERCEL) {
+    if (!isProductionEnv()) {
       let matched: any = null;
       LOCAL_DEV_STORE[kvKey] = (LOCAL_DEV_STORE[kvKey] || []).map((item) => {
         if (item[idField] !== idValue) return item;
@@ -296,7 +300,7 @@ export async function patchKvItem(
 
 export async function appendKvAuditEntry(entry: any, maxEntries = 100): Promise<any[]> {
   if (!hasKvConfig()) {
-    if (!process.env.VERCEL) {
+    if (!isProductionEnv()) {
       const current = LOCAL_DEV_STORE[KV_AUDIT_KEY] || [];
       const next = [entry, ...current].slice(0, maxEntries);
       LOCAL_DEV_STORE[KV_AUDIT_KEY] = next;
