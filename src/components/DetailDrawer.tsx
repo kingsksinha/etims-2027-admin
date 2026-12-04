@@ -25,9 +25,9 @@ interface DetailDrawerProps {
 }
 
 const REVIEW_STAGES: { status: ReviewStatus; stageLabel: string }[] = [
-  { status: 'Submitted', stageLabel: 'Stage 1: Submitted' },
-  { status: 'Under Review', stageLabel: 'Stage 3: Under Review' },
-  { status: 'Accepted', stageLabel: 'Stage 4: Accepted' },
+  { status: 'Submitted', stageLabel: 'Submitted' },
+  { status: 'Under Review', stageLabel: 'Under Review' },
+  { status: 'Accepted', stageLabel: 'Accepted' },
 ];
 
 export default function DetailDrawer({

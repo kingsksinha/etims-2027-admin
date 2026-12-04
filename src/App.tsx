@@ -175,20 +175,19 @@ export default function App() {
         };
       }
 
-      const [delRes, subRes, auditRes] = await Promise.all([
+      const [delRes, auditRes] = await Promise.all([
         fetchCloudDelegates(),
-        fetchCloudSubmissions(),
         fetchAuditLog(),
       ]);
-      setCloudSynced(delRes.cloudSynced || subRes.cloudSynced);
+      setCloudSynced(delRes.cloudSynced);
       setDelegates(delRes.delegates);
-      setSubmissions(subRes.submissions);
+      setSubmissions([]);
       setAuditEntries(auditRes);
       setUsageStats(getSessionUsageStats());
       return {
         ok: true,
         delegatesCount: delRes.delegates.length,
-        submissionsCount: subRes.submissions.length,
+        submissionsCount: 0,
       };
     } catch {
       setUsageStats(getSessionUsageStats());
@@ -652,18 +651,19 @@ export default function App() {
               <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
               <span>{syncing ? 'Syncing...' : 'Refresh Cloud'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                downloadCsv('ETIMS2027_Manuscripts_Export.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(submissions));
-                logAudit(`Exported Manuscripts CSV (${submissions.length} rows)`, 'CSV', 'Full dataset');
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3.5 py-2 text-xs font-bold text-white cursor-pointer shadow-sm"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5 text-[#F3D993]" />
-              <span>Manuscripts CSV</span>
-            </button>
-            {!isReviewer && (
+            {isReviewer ? (
+              <button
+                type="button"
+                onClick={() => {
+                  downloadCsv('ETIMS2027_Manuscripts_Export.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(submissions));
+                  logAudit(`Exported Manuscripts CSV (${submissions.length} rows)`, 'CSV', 'Full dataset');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3.5 py-2 text-xs font-bold text-white cursor-pointer shadow-sm"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 text-[#F3D993]" />
+                <span>Manuscripts CSV</span>
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={() => {
@@ -689,17 +689,17 @@ export default function App() {
 
         {/* KPI Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between text-[#7B1123] mb-2">
-              <span className="text-[11px] font-mono font-bold uppercase">Manuscripts</span>
-              <FileText className="h-4 w-4" />
-            </div>
-            <span className="font-heading text-3xl font-black text-[#1C1917] block">
-              {submissions.length}
-            </span>
-          </div>
           {isReviewer ? (
             <>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-[#7B1123] mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Manuscripts</span>
+                  <FileText className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-[#1C1917] block">
+                  {submissions.length}
+                </span>
+              </div>
               <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
                 <div className="flex items-center justify-between text-[#7B1123] mb-2">
                   <span className="text-[11px] font-mono font-bold uppercase">Submitted</span>
@@ -737,6 +737,15 @@ export default function App() {
                 </div>
                 <span className="font-heading text-3xl font-black text-[#1C1917] block">
                   {delegates.length}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-emerald-700 mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Verified UTRs</span>
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-emerald-700 block">
+                  {delegates.length - pendingUtrCount}
                 </span>
               </div>
               <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
@@ -810,23 +819,25 @@ export default function App() {
           </div>
         )}
 
-        {/* Track Breakdown Strip */}
-        <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs space-y-3">
-          <h2 className="font-heading text-base font-bold text-[#1C1917]">
-            Track-Wise Submission Distribution (T1–T8)
-          </h2>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-            {trackBreakdown.map((tb) => (
-              <div key={tb.code} className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-center">
-                <span className="text-[10px] font-mono font-bold text-[#7B1123] block">{tb.code}</span>
-                <span className="font-heading text-xl font-black text-[#1C1917] block my-0.5">{tb.count}</span>
-                <span className="text-[10px] text-[#57534E] line-clamp-1" title={tb.title}>
-                  {tb.title}
-                </span>
-              </div>
-            ))}
+        {/* Track Breakdown Strip (Reviewer only) */}
+        {isReviewer && (
+          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs space-y-3">
+            <h2 className="font-heading text-base font-bold text-[#1C1917]">
+              Track-Wise Submission Distribution (T1–T8)
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
+              {trackBreakdown.map((tb) => (
+                <div key={tb.code} className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-center">
+                  <span className="text-[10px] font-mono font-bold text-[#7B1123] block">{tb.code}</span>
+                  <span className="font-heading text-xl font-black text-[#1C1917] block my-0.5">{tb.count}</span>
+                  <span className="text-[10px] text-[#57534E] line-clamp-1" title={tb.title}>
+                    {tb.title}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Workspace Switcher & Table */}
         <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
@@ -844,17 +855,19 @@ export default function App() {
                 Delegates &amp; Finance ({delegates.length})
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => handleTabChange('submissions')}
-              className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                activeTab === 'submissions'
-                  ? 'bg-[#7B1123] text-white shadow-xs'
-                  : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-              }`}
-            >
-              Manuscripts ({submissions.length})
-            </button>
+            {isReviewer && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('submissions')}
+                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
+                  activeTab === 'submissions'
+                    ? 'bg-[#7B1123] text-white shadow-xs'
+                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
+                }`}
+              >
+                Manuscripts ({submissions.length})
+              </button>
+            )}
             {!isReviewer && (
               <button
                 type="button"
