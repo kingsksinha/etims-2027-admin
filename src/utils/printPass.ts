@@ -90,7 +90,8 @@ function renderPassDocument(opts: {
     th { width: 190px; color: #57534E; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
     td { color: #1C1917; font-weight: 600; }
     .ftr { background: #FAF8F5; border-top: 1px solid #E7E0D6; padding: 14px 26px; font-size: 11.5px; color: #57534E; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-    @media print { body { background: #fff; padding: 0; } .card { box-shadow: none; } }
+    @page { size: A4; margin: 0; }
+    @media print { body { background: #fff; padding: 12mm; } .card { box-shadow: none; } }
   </style>
 </head>
 <body>
