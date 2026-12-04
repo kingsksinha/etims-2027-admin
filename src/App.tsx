@@ -22,7 +22,9 @@ import AuditLogPanel from './components/AuditLogPanel';
 import DetailDrawer from './components/DetailDrawer';
 import RevenueAnalytics from './components/RevenueAnalytics';
 import SessionTimeoutGuard from './components/SessionTimeoutGuard';
+import KvUsageBadge from './components/KvUsageBadge';
 import { useToast } from './context/ToastContext';
+import { getSessionUsageStats, onServiceUnavailable, type SessionUsageStats } from './utils/apiGuard';
 import { detectDuplicateUtrs, normalizeUtr } from './utils/utrDedup';
 import { RESEARCH_TRACKS } from './utils/constants';
 import { downloadCsv } from './utils/csvExport';
@@ -123,7 +125,13 @@ export default function App() {
     label: string;
   } | null>(null);
   const [detailTarget, setDetailTarget] = useState<{ type: 'submission' | 'delegate'; id: string } | null>(null);
+  const [usageStats, setUsageStats] = useState<SessionUsageStats>(() => getSessionUsageStats());
   const flaggedUtrsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    onServiceUnavailable((msg) => addToast(msg, 'error'));
+    return () => onServiceUnavailable(null);
+  }, [addToast]);
 
   const logAudit = useCallback(
     (action: string, targetId: string, detail: string, actorOverride?: string) => {
@@ -140,6 +148,7 @@ export default function App() {
       };
       setAuditEntries((prev) => [entry, ...prev].slice(0, 100));
       appendAuditLog(entry);
+      setUsageStats(getSessionUsageStats());
     },
     [user?.email]
   );
@@ -156,12 +165,14 @@ export default function App() {
       setDelegates(delRes.delegates);
       setSubmissions(subRes.submissions);
       setAuditEntries(auditRes);
+      setUsageStats(getSessionUsageStats());
       return {
         ok: true,
         delegatesCount: delRes.delegates.length,
         submissionsCount: subRes.submissions.length,
       };
     } catch {
+      setUsageStats(getSessionUsageStats());
       return { ok: false, delegatesCount: 0, submissionsCount: 0 };
     } finally {
       setSyncing(false);
@@ -579,6 +590,7 @@ export default function App() {
                 <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-500' : 'bg-amber-400'}`} />
                 <span>{cloudSynced ? 'Upstash Cloud Connected' : 'KV Env Not Configured'}</span>
               </span>
+              <KvUsageBadge stats={usageStats} />
             </div>
             <h1 className="font-heading text-2xl sm:text-3xl font-black text-[#1C1917]">
               Organizing Committee <span className="text-[#7B1123]">Secretariat &amp; Finance Desk</span>

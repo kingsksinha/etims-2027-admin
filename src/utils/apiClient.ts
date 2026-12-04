@@ -1,8 +1,9 @@
 import type { AdminUser, AuditLogEntry, ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
+import { guardedFetch } from './apiGuard';
 
 export async function checkSession(): Promise<AdminUser | null> {
   try {
-    const res = await fetch('/api/auth', { credentials: 'include' });
+    const res = await guardedFetch('/api/auth', { credentials: 'include' });
     if (!res.ok) return null;
     const data = await res.json();
     return data?.authenticated ? data.user : null;
@@ -15,7 +16,7 @@ export async function loginAdmin(
   email: string,
   password: string
 ): Promise<{ ok: boolean; user?: AdminUser; message?: string }> {
-  const res = await fetch('/api/auth', {
+  const res = await guardedFetch('/api/auth', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -29,14 +30,14 @@ export async function loginAdmin(
 }
 
 export async function logoutAdmin(): Promise<void> {
-  await fetch('/api/auth', { method: 'DELETE', credentials: 'include' }).catch(() => {});
+  await guardedFetch('/api/auth', { method: 'DELETE', credentials: 'include' }).catch(() => {});
 }
 
 export async function fetchCloudDelegates(): Promise<{
   cloudSynced: boolean;
   delegates: StoredDelegate[];
 }> {
-  const res = await fetch('/api/delegates', { credentials: 'include' });
+  const res = await guardedFetch('/api/delegates', { credentials: 'include' });
   if (!res.ok) return { cloudSynced: false, delegates: [] };
   const data = await res.json();
   return {
@@ -54,7 +55,7 @@ export async function patchDelegateRecord(
     >
   >
 ): Promise<boolean> {
-  const res = await fetch('/api/delegates', {
+  const res = await guardedFetch('/api/delegates', {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -67,7 +68,7 @@ export async function fetchCloudSubmissions(): Promise<{
   cloudSynced: boolean;
   submissions: StoredSubmission[];
 }> {
-  const res = await fetch('/api/submissions', { credentials: 'include' });
+  const res = await guardedFetch('/api/submissions', { credentials: 'include' });
   if (!res.ok) return { cloudSynced: false, submissions: [] };
   const data = await res.json();
   return {
@@ -80,7 +81,7 @@ export async function patchSubmissionStatus(
   trackingId: string,
   reviewStatus: ReviewStatus
 ): Promise<boolean> {
-  const res = await fetch('/api/submissions', {
+  const res = await guardedFetch('/api/submissions', {
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -90,7 +91,7 @@ export async function patchSubmissionStatus(
 }
 
 export async function deleteDelegateRecord(delegateId: string): Promise<boolean> {
-  const res = await fetch('/api/delegates', {
+  const res = await guardedFetch('/api/delegates', {
     method: 'DELETE',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -100,7 +101,7 @@ export async function deleteDelegateRecord(delegateId: string): Promise<boolean>
 }
 
 export async function deleteSubmissionRecord(trackingId: string): Promise<boolean> {
-  const res = await fetch('/api/submissions', {
+  const res = await guardedFetch('/api/submissions', {
     method: 'DELETE',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -111,7 +112,7 @@ export async function deleteSubmissionRecord(trackingId: string): Promise<boolea
 
 export async function fetchAuditLog(): Promise<AuditLogEntry[]> {
   try {
-    const res = await fetch('/api/audit', { credentials: 'include' });
+    const res = await guardedFetch('/api/audit', { credentials: 'include' });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data?.entries) ? data.entries : [];
@@ -121,7 +122,7 @@ export async function fetchAuditLog(): Promise<AuditLogEntry[]> {
 }
 
 export function appendAuditLog(entry: AuditLogEntry): void {
-  fetch('/api/audit', {
+  guardedFetch('/api/audit', {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },

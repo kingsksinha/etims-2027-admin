@@ -93,3 +93,29 @@ Both portals share **one Upstash Redis database** (`KV_REST_API_URL` and `KV_RES
 ### Rotating the Admin Password
 * **On Vercel:** Go to **Settings → Environment Variables → `ADMIN_PASSWORD`**, save the new value, then go to **Deployments → `⋯` → Redeploy**.
 * **On VPS:** Update `ADMIN_PASSWORD` in `.env` and restart the Node process (`pm2 restart etims-admin`).
+
+
+---
+
+## Infrastructure Cost Analysis
+
+Both `etims-2027` and `etims-2027-admin` share one **Upstash Redis Free Tier** allowance:
+* **Commands:** 500,000 / month
+* **Storage:** 256 MB (250 MB effective free tier)
+* **Bandwidth:** 10 GB / month
+
+| Scenario | Commands/mo | % Free Tier | Storage | Monthly Cost |
+| :--- | :--- | :--- | :--- | :--- |
+| Demo (20 subs) | ~545 | 0.1% | 0.07 MB | ₹0 |
+| 100 papers + 150 delegates | ~3,650 | 0.7% | 0.20 MB | ₹0 |
+| 300 papers + 500 delegates | ~11,250 | 2.2% | 0.51 MB | ₹0 |
+| 500 papers + 800 delegates | ~19,200 | 3.8% | 0.80 MB | ₹0 |
+
+> **Cost Guarantee:** Even at 10× projected scale, usage remains under 40% of free allowance. Zero recurring infrastructure cost for NSIT.
+
+### Anti-Polling & Quota Safeguards
+* **Zero background polling:** Public status checks (`SubmissionPage.tsx`) only query `/api/contact` on explicit button/pill click, and Admin cloud refresh is strictly manual or post-mutation.
+* **Server-side rate limiting:** `/api/contact` enforces per-IP limits (`POST`: 10/min, `GET`: 60/min, `PATCH`: 20/min) returning `429` with `Retry-After`.
+* **Client-side `guardedFetch` (`src/utils/apiGuard.ts`):** Provides 2-second in-flight `GET` deduplication, 8-second `AbortController` timeouts, exponential backoff on `429`/`5xx`, and a 30-second circuit breaker after 3 consecutive failures.
+
+> **Warning:** Never introduce sub-30s polling intervals. A 1-second poll would consume 7.7M commands/month (1555% of free tier).
