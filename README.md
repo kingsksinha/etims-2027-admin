@@ -1,17 +1,25 @@
 # ETIMS 2027 — Standalone Secretariat & Finance Admin Portal
 
-Dedicated administrative console for ETIMS 2027 (NSIT Bihta, Patna), decoupled from the public conference website and sharing the same **Upstash Redis (`upstash-kv-indigo-book`)** store.
+Dedicated administrative & peer-review console for **ETIMS 2027 (NSIT Bihta, Patna)**, decoupled from the public conference website and sharing the same **Upstash Redis** store.
 
-## Features
-- **Server-Side JWT Auth (`/api/auth`):** `HS256` signed `HttpOnly` cookie sessions verified with `crypto.timingSafeEqual`.
-- **Delegates & Finance Desk:** Live UTR verification toggle, Email Verified Pass (`mailto:`), printable QR pass, and formula-safe Finance CSV export.
-- **Manuscripts Desk:** T1–T8 breakdown, peer-review status cycling (`Submitted → Under Review → Accepted`), printable submission slips, and CSV export.
-- **Event-Day QR Check-In Desk:** Pass ID / QR string lookup with persistent Day 1 / Day 2 venue check-in flags.
+## Key Features
+- **Role-Based JWT Auth (`/api/auth`):** `HS256` signed `HttpOnly; SameSite=Strict; Secure` cookie sessions with constant-time comparison (`crypto.timingSafeEqual`) and IP login rate-limiting (`429` after 10 failed attempts / 15 min).
+  - **Secretariat & Finance Admin (`ADMIN_EMAIL`):** Sees **Delegates & Finance**, **Revenue Analytics**, **Duplicate UTR Detection (⚠️)**, **Event-Day QR Check-In**, **Finance CSV**, and **Activity Audit Trail** (`etims2027:audit_log`).
+  - **TPC Manuscript Reviewer (`REVIEWER_EMAIL`):** Sees **only** **Manuscripts**, **Track Breakdown (T1–T8)**, **Detail Drawer** (abstract + uploaded PDF viewer/download via `/api/file`), **Manuscripts CSV**, and **Reviewer Audit Trail** (`etims2027:reviewer_audit_log`). Blocked (`403`) from delegate/finance APIs.
+- **Bulk Actions, Smart Filters & Optimistic UI:** Multi-select bulk updates (`Promise.allSettled`), single/bulk record deletion with confirmation modal, URL-synced filter chips, and `structuredClone` snapshot rollback with toast feedback.
+- **Quota Protection:** Zero background polling, `guardedFetch` (2s dedup, 8s timeout, backoff, 30s circuit breaker), and a header **KV Usage Safety Indicator**.
+- **Session Idle Lock:** 25-minute warning banner + 30-minute lock screen (`sessionStorage`-persisted).
+- **Platform-Independent:** Runs on **Vercel** *or* any **Node.js >= 20** server via `npm run build && npm start` (`server.mjs`).
 
-## Deploying on Vercel
-1. Import `etims-2027-admin` as a new Vercel project (Root Directory: `.`).
-2. Under **Storage → Connect Database**, connect the existing **`upstash-kv-indigo-book`** Redis store (sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`).
-3. Set Environment Variables in Vercel:
-   - `ADMIN_EMAIL` (e.g. `admin@nsiterp.in`)
-   - `ADMIN_PASSWORD_SHA256` (or `ADMIN_PASSWORD`)
-   - `JWT_SECRET` (random 32+ character string)
+## Environment Variables
+| Variable | Required | Purpose |
+| :--- | :--- | :--- |
+| `ADMIN_EMAIL` | Yes | Secretariat / Finance login email |
+| `ADMIN_PASSWORD` | Yes | Secretariat / Finance login password (or `ADMIN_PASSWORD_SHA256`) |
+| `REVIEWER_EMAIL` | Optional | TPC Reviewer login email (manuscripts-only access) |
+| `REVIEWER_PASSWORD` | Optional | TPC Reviewer login password |
+| `JWT_SECRET` | Yes | 32+ char random secret for signing JWT cookies |
+| `KV_REST_API_URL` | Yes | Shared Upstash Redis REST URL |
+| `KV_REST_API_TOKEN` | Yes | Shared Upstash Redis REST Token |
+
+See [GUIDE.md](./GUIDE.md) for full committee operations, self-hosting instructions, and the Infrastructure Cost Analysis.

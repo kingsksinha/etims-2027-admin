@@ -8,8 +8,9 @@ This guide covers both **daily operations** (for the Organizing Committee, Finan
 
 You do **not** need GitHub, Vercel, or any coding tools for daily conference work. Just open your Admin Portal URL in any browser and sign in with your Secretariat email and password.
 
-### 1. Signing In & Session Security
-* Enter your **Secretariat Email** and **Access Password** to unlock the console.
+### 1. Signing In, Roles & Session Security
+* **Secretariat / Finance Login (`ADMIN_EMAIL`):** Accesses **Delegates & Finance**, **Revenue Analytics**, **Event-Day QR Check-In**, **Finance CSV**, and **Activity Audit Trail**.
+* **TPC Reviewer Login (`REVIEWER_EMAIL`):** Accesses **only** **Manuscripts**, **Track Breakdown (T1–T8)**, **Uploaded File Viewer/Download**, **Manuscripts CSV**, and **Reviewer Audit Trail** (cannot view delegate PII or finance data).
 * **Idle Protection:** After **25 minutes** of inactivity, an amber warning banner appears with a 5-minute countdown (click **Stay Active** to continue). After **30 minutes** of inactivity, the screen locks automatically — enter your password to resume.
 * **Shared Computers:** Always click **Sign Out** in the top-right corner when leaving a shared desk computer.
 
@@ -43,8 +44,10 @@ Both portals share **one Upstash Redis database** (`KV_REST_API_URL` and `KV_RES
 ### Required Environment Variables (Admin Portal)
 | Variable | Purpose |
 | :--- | :--- |
-| `ADMIN_EMAIL` | Secretariat login email (e.g. `admin@nsiterp.in`) |
-| `ADMIN_PASSWORD` | Secretariat login password (use a strong password) |
+| `ADMIN_EMAIL` | Secretariat / Finance login email (e.g. `admin@nsiterp.in`) |
+| `ADMIN_PASSWORD` | Secretariat / Finance login password (use a strong password) |
+| `REVIEWER_EMAIL` | *(Optional)* TPC Reviewer login email (manuscripts-only access) |
+| `REVIEWER_PASSWORD` | *(Optional)* TPC Reviewer login password |
 | `JWT_SECRET` | Random 32+ character secret used to sign session cookies |
 | `KV_REST_API_URL` | Shared Upstash Redis REST URL |
 | `KV_REST_API_TOKEN` | Shared Upstash Redis REST Token |
