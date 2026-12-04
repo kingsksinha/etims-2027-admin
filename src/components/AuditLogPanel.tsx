@@ -4,6 +4,7 @@ import type { AuditLogEntry } from '../types';
 
 interface AuditLogPanelProps {
   entries: AuditLogEntry[];
+  title?: string;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -36,7 +37,7 @@ function getBorderColorClass(action: string): string {
   return 'border-l-[#BF982E]';
 }
 
-export default function AuditLogPanel({ entries }: AuditLogPanelProps) {
+export default function AuditLogPanel({ entries, title = 'Activity Audit Trail' }: AuditLogPanelProps) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -51,7 +52,7 @@ export default function AuditLogPanel({ entries }: AuditLogPanelProps) {
         <div className="flex items-center gap-2.5">
           <History className="h-4 w-4 text-[#7B1123]" />
           <span className="font-heading text-sm sm:text-base font-bold text-[#1C1917]">
-            Activity Audit Trail
+            {title}
           </span>
           <span className="inline-flex items-center rounded-full bg-[#FAF8F5] border border-[#E7E0D6] px-2.5 py-0.5 text-[11px] font-mono font-bold text-[#57534E]">
             {entries.length}

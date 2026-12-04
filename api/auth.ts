@@ -22,7 +22,7 @@ function getClientIp(req: any): string {
   return (first || req.socket?.remoteAddress || 'unknown').trim();
 }
 
-function verifyPassword(input: string): boolean {
+function verifyAdminPassword(input: string): boolean {
   const sha256Hash = process.env.ADMIN_PASSWORD_SHA256?.trim();
   if (sha256Hash) {
     const digest = crypto.createHash('sha256').update(input).digest('hex');
@@ -32,6 +32,13 @@ function verifyPassword(input: string): boolean {
   if (expected) return safeCompare(input, expected);
   if (isProductionEnv()) return false;
   return safeCompare(input, 'ETIMS@2027');
+}
+
+function verifyReviewerPassword(input: string): boolean {
+  const expected = process.env.REVIEWER_PASSWORD?.trim();
+  if (expected) return safeCompare(input, expected);
+  if (isProductionEnv()) return false;
+  return safeCompare(input, 'ETIMS@REVIEW2027');
 }
 
 export default async function handler(req: any, res: any) {
@@ -73,19 +80,35 @@ export default async function handler(req: any, res: any) {
       rawBody = {};
     }
     const { email, password } = rawBody;
-    const configuredEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-    const expectedEmail = configuredEmail || (isProd ? '' : 'admin@nsiterp.in');
+    const normalizedInputEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
 
-    const emailOk =
-      Boolean(expectedEmail) &&
-      typeof email === 'string' &&
-      safeCompare(email.trim().toLowerCase(), expectedEmail);
-    const passwordOk = typeof password === 'string' && verifyPassword(password);
+    const configuredAdminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+    const expectedAdminEmail = configuredAdminEmail || (isProd ? '' : 'admin@nsiterp.in');
 
-    if (!emailOk || !passwordOk) {
-      const reason = !expectedEmail
+    const configuredReviewerEmail = process.env.REVIEWER_EMAIL?.trim().toLowerCase();
+    const expectedReviewerEmail = configuredReviewerEmail || (isProd ? '' : 'reviewer@nsiterp.in');
+
+    const isAdminMatch =
+      Boolean(expectedAdminEmail) &&
+      Boolean(normalizedInputEmail) &&
+      safeCompare(normalizedInputEmail, expectedAdminEmail) &&
+      typeof password === 'string' &&
+      verifyAdminPassword(password);
+
+    const isReviewerMatch =
+      !isAdminMatch &&
+      Boolean(expectedReviewerEmail) &&
+      Boolean(normalizedInputEmail) &&
+      safeCompare(normalizedInputEmail, expectedReviewerEmail) &&
+      typeof password === 'string' &&
+      verifyReviewerPassword(password);
+
+    if (!isAdminMatch && !isReviewerMatch) {
+      const reason = !expectedAdminEmail
         ? 'missing_ADMIN_EMAIL'
-        : !emailOk
+        : normalizedInputEmail === expectedReviewerEmail
+        ? 'reviewer_credentials_mismatch'
+        : normalizedInputEmail !== expectedAdminEmail
         ? 'email_mismatch'
         : !process.env.ADMIN_PASSWORD?.trim() && !process.env.ADMIN_PASSWORD_SHA256?.trim() && isProd
         ? 'missing_ADMIN_PASSWORD'
@@ -97,14 +120,16 @@ export default async function handler(req: any, res: any) {
     }
 
     await clearFailedLogins(ip);
-    const token = signJwt({ email: expectedEmail, role: 'Secretariat Convenor' });
+    const matchedRole = isReviewerMatch ? 'reviewer' : 'admin';
+    const matchedEmail = isReviewerMatch ? expectedReviewerEmail : expectedAdminEmail;
+    const token = signJwt({ email: matchedEmail, role: matchedRole });
     res.setHeader(
       'Set-Cookie',
       `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=28800; SameSite=Strict${isProd ? '; Secure' : ''}`
     );
     res.status(200).json({
       success: true,
-      user: { email: expectedEmail, role: 'Secretariat Convenor' },
+      user: { email: matchedEmail, role: matchedRole },
     });
     return;
   }

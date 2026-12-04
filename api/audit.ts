@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import {
   KV_AUDIT_KEY,
+  KV_REVIEWER_AUDIT_KEY,
   appendKvAuditEntry,
   getSession,
   hasKvConfig,
@@ -17,9 +18,11 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ success: false, message: 'Unauthorized' });
   }
 
+  const auditKey = session.role === 'reviewer' ? KV_REVIEWER_AUDIT_KEY : KV_AUDIT_KEY;
+
   try {
     if (req.method === 'GET') {
-      const entries = await listKvArray(KV_AUDIT_KEY);
+      const entries = await listKvArray(auditKey);
       return res.status(200).json({
         success: true,
         cloudSynced: hasKvConfig(),
@@ -46,7 +49,7 @@ export default async function handler(req: any, res: any) {
         detail: String(body.detail || '').slice(0, 240),
       };
 
-      const entries = await appendKvAuditEntry(entry, 100);
+      const entries = await appendKvAuditEntry(entry, 100, auditKey);
       return res.status(200).json({ success: true, entry, entries });
     }
 

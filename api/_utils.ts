@@ -4,6 +4,7 @@ export const COOKIE_NAME = 'etims_admin_token';
 export const KV_DELEGATES_KEY = 'etims2027:delegates';
 export const KV_SUBMISSIONS_KEY = 'etims2027:submissions';
 export const KV_AUDIT_KEY = 'etims2027:audit_log';
+export const KV_REVIEWER_AUDIT_KEY = 'etims2027:reviewer_audit_log';
 
 export function isProductionEnv(): boolean {
   return process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
@@ -298,19 +299,23 @@ export async function patchKvItem(
   return matched;
 }
 
-export async function appendKvAuditEntry(entry: any, maxEntries = 100): Promise<any[]> {
+export async function appendKvAuditEntry(
+  entry: any,
+  maxEntries = 100,
+  kvKey = KV_AUDIT_KEY
+): Promise<any[]> {
   if (!hasKvConfig()) {
     if (!isProductionEnv()) {
-      const current = LOCAL_DEV_STORE[KV_AUDIT_KEY] || [];
+      const current = LOCAL_DEV_STORE[kvKey] || [];
       const next = [entry, ...current].slice(0, maxEntries);
-      LOCAL_DEV_STORE[KV_AUDIT_KEY] = next;
+      LOCAL_DEV_STORE[kvKey] = next;
       return next;
     }
     return [];
   }
-  const existing = await listKvArray(KV_AUDIT_KEY);
+  const existing = await listKvArray(kvKey);
   const next = [entry, ...existing].slice(0, maxEntries);
-  await kvRequest(`/set/${encodeURIComponent(KV_AUDIT_KEY)}`, {
+  await kvRequest(`/set/${encodeURIComponent(kvKey)}`, {
     method: 'POST',
     body: JSON.stringify(next),
   });

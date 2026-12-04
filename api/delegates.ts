@@ -21,6 +21,10 @@ export default async function handler(req: any, res: any) {
     res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
     return;
   }
+  if (session.role === 'reviewer') {
+    res.status(403).json({ success: false, message: 'Forbidden: Secretariat Finance access required.' });
+    return;
+  }
 
   try {
     if (req.method === 'GET') {

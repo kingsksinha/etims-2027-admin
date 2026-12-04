@@ -153,9 +153,28 @@ export default function App() {
     [user?.email]
   );
 
+  const isReviewer = user?.role === 'reviewer';
+
   const loadAllData = useCallback(async () => {
     setSyncing(true);
     try {
+      if (isReviewer) {
+        const [subRes, auditRes] = await Promise.all([
+          fetchCloudSubmissions(),
+          fetchAuditLog(),
+        ]);
+        setCloudSynced(subRes.cloudSynced);
+        setDelegates([]);
+        setSubmissions(subRes.submissions);
+        setAuditEntries(auditRes);
+        setUsageStats(getSessionUsageStats());
+        return {
+          ok: true,
+          delegatesCount: 0,
+          submissionsCount: subRes.submissions.length,
+        };
+      }
+
       const [delRes, subRes, auditRes] = await Promise.all([
         fetchCloudDelegates(),
         fetchCloudSubmissions(),
@@ -177,11 +196,14 @@ export default function App() {
     } finally {
       setSyncing(false);
     }
-  }, []);
+  }, [isReviewer]);
 
   useEffect(() => {
     checkSession().then((u) => {
       setUser(u);
+      if (u?.role === 'reviewer') {
+        setActiveTab('submissions');
+      }
       setCheckingAuth(false);
     });
   }, []);
@@ -568,7 +590,8 @@ export default function App() {
       <LoginScreen
         onSuccess={(u) => {
           setUser(u);
-          logAudit('Sign in', u.email, 'Secretariat session started', u.email);
+          setActiveTab(u.role === 'reviewer' ? 'submissions' : 'delegates');
+          logAudit('Sign in', u.email, `${u.role === 'reviewer' ? 'Reviewer' : 'Secretariat'} session started`, u.email);
         }}
       />
     );
@@ -584,7 +607,9 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7B1123]/10 border border-[#7B1123]/25 px-3 py-1 text-[11px] font-mono font-bold text-[#7B1123]">
                 <ShieldCheck className="h-3.5 w-3.5" />
-                <span>ETIMS 2027 &bull; Standalone Admin Portal</span>
+                <span>
+                  {isReviewer ? 'ETIMS 2027 • TPC Reviewer Desk' : 'ETIMS 2027 • Standalone Admin Portal'}
+                </span>
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E7E0D6] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#57534E]">
                 <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-500' : 'bg-amber-400'}`} />
@@ -593,7 +618,15 @@ export default function App() {
               <KvUsageBadge stats={usageStats} />
             </div>
             <h1 className="font-heading text-2xl sm:text-3xl font-black text-[#1C1917]">
-              Organizing Committee <span className="text-[#7B1123]">Secretariat &amp; Finance Desk</span>
+              {isReviewer ? (
+                <>
+                  Technical Program Committee <span className="text-[#7B1123]">Manuscript Review Desk</span>
+                </>
+              ) : (
+                <>
+                  Organizing Committee <span className="text-[#7B1123]">Secretariat &amp; Finance Desk</span>
+                </>
+              )}
             </h1>
             <p className="mt-1 text-xs text-[#57534E]">
               Signed in as <strong className="text-[#1C1917]">{user.email}</strong>
@@ -621,17 +654,19 @@ export default function App() {
               <FileSpreadsheet className="h-3.5 w-3.5 text-[#F3D993]" />
               <span>Manuscripts CSV</span>
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                downloadCsv('ETIMS2027_Delegates_Finance_Export.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(delegates));
-                logAudit(`Exported Finance CSV (${delegates.length} rows)`, 'CSV', 'Full dataset');
-              }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123] bg-white hover:bg-[#7B1123] hover:text-white px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer transition-colors"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Finance CSV</span>
-            </button>
+            {!isReviewer && (
+              <button
+                type="button"
+                onClick={() => {
+                  downloadCsv('ETIMS2027_Delegates_Finance_Export.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(delegates));
+                  logAudit(`Exported Finance CSV (${delegates.length} rows)`, 'CSV', 'Full dataset');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123] bg-white hover:bg-[#7B1123] hover:text-white px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer transition-colors"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <span>Finance CSV</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={handleLogout}
@@ -654,44 +689,83 @@ export default function App() {
               {submissions.length}
             </span>
           </div>
-          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between text-[#BF982E] mb-2">
-              <span className="text-[11px] font-mono font-bold uppercase">Delegates</span>
-              <Users className="h-4 w-4" />
-            </div>
-            <span className="font-heading text-3xl font-black text-[#1C1917] block">
-              {delegates.length}
-            </span>
-          </div>
-          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between text-emerald-700 mb-2">
-              <span className="text-[11px] font-mono font-bold uppercase">Est. Collection</span>
-              <IndianRupee className="h-4 w-4" />
-            </div>
-            <span className="font-heading text-3xl font-black text-emerald-700 block">
-              ₹ {totalRevenue.toLocaleString('en-IN')}
-            </span>
-          </div>
-          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-            <div className="flex items-center justify-between text-amber-700 mb-2">
-              <span className="text-[11px] font-mono font-bold uppercase">Pending UTR Checks</span>
-              <Clock className="h-4 w-4" />
-            </div>
-            <span className="font-heading text-3xl font-black text-amber-700 block">
-              {pendingUtrCount}
-            </span>
-          </div>
+          {isReviewer ? (
+            <>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-[#7B1123] mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Submitted</span>
+                  <Clock className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-[#1C1917] block">
+                  {submissions.filter((s) => (s.reviewStatus || 'Submitted') === 'Submitted').length}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-amber-700 mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Under Review</span>
+                  <Clock className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-amber-700 block">
+                  {submissions.filter((s) => s.reviewStatus === 'Under Review').length}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-emerald-700 mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Accepted</span>
+                  <FileText className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-emerald-700 block">
+                  {submissions.filter((s) => s.reviewStatus === 'Accepted').length}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-[#BF982E] mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Delegates</span>
+                  <Users className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-[#1C1917] block">
+                  {delegates.length}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-emerald-700 mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Est. Collection</span>
+                  <IndianRupee className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-emerald-700 block">
+                  ₹ {totalRevenue.toLocaleString('en-IN')}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
+                <div className="flex items-center justify-between text-amber-700 mb-2">
+                  <span className="text-[11px] font-mono font-bold uppercase">Pending UTR Checks</span>
+                  <Clock className="h-4 w-4" />
+                </div>
+                <span className="font-heading text-3xl font-black text-amber-700 block">
+                  {pendingUtrCount}
+                </span>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Revenue Analytics Mini-Dashboard */}
-        <RevenueAnalytics
-          delegates={delegates}
-          submissions={submissions}
-          auditEntries={auditEntries}
-        />
+        {/* Revenue Analytics Mini-Dashboard (Admin/Finance only) */}
+        {!isReviewer && (
+          <RevenueAnalytics
+            delegates={delegates}
+            submissions={submissions}
+            auditEntries={auditEntries}
+          />
+        )}
 
-        {/* Collapsible Activity Audit Log */}
-        <AuditLogPanel entries={auditEntries} />
+        {/* Collapsible Activity Audit Log (Separate KV stream per role) */}
+        <AuditLogPanel
+          entries={auditEntries}
+          title={isReviewer ? 'Reviewer Audit Trail' : 'Activity Audit Trail'}
+        />
 
         {/* UTR Verification Notification Toast */}
         {verifiedBanner && (
@@ -748,17 +822,19 @@ export default function App() {
         {/* Workspace Switcher & Table */}
         <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
           <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E0D6] bg-[#FAF8F5] px-5 py-3.5">
-            <button
-              type="button"
-              onClick={() => handleTabChange('delegates')}
-              className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                activeTab === 'delegates'
-                  ? 'bg-[#7B1123] text-white shadow-xs'
-                  : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-              }`}
-            >
-              Delegates &amp; Finance ({delegates.length})
-            </button>
+            {!isReviewer && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('delegates')}
+                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
+                  activeTab === 'delegates'
+                    ? 'bg-[#7B1123] text-white shadow-xs'
+                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
+                }`}
+              >
+                Delegates &amp; Finance ({delegates.length})
+              </button>
+            )}
             <button
               type="button"
               onClick={() => handleTabChange('submissions')}
@@ -770,17 +846,19 @@ export default function App() {
             >
               Manuscripts ({submissions.length})
             </button>
-            <button
-              type="button"
-              onClick={() => handleTabChange('checkin')}
-              className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                activeTab === 'checkin'
-                  ? 'bg-[#7B1123] text-white shadow-xs'
-                  : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-              }`}
-            >
-              Event-Day QR Check-In
-            </button>
+            {!isReviewer && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('checkin')}
+                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
+                  activeTab === 'checkin'
+                    ? 'bg-[#7B1123] text-white shadow-xs'
+                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
+                }`}
+              >
+                Event-Day QR Check-In
+              </button>
+            )}
           </div>
 
           {activeTab === 'delegates' && (
