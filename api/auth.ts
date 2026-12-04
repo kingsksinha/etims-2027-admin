@@ -137,7 +137,7 @@ export default async function handler(req: any, res: any) {
   if (req.method === 'DELETE') {
     res.setHeader(
       'Set-Cookie',
-      `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; SameSite=Strict${isProd ? '; Secure' : ''}`
+      `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${isProd ? '; Secure' : ''}`
     );
     res.status(200).json({ success: true });
     return;

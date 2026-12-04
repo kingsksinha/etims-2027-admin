@@ -288,11 +288,12 @@ export default function App() {
     }
   };
 
-  const handleCycleStatus = async (trackingId: string, current: ReviewStatus) => {
-    const prevSubmissions = structuredClone(submissions);
-    const next: ReviewStatus =
-      current === 'Submitted' ? 'Under Review' : current === 'Under Review' ? 'Accepted' : 'Submitted';
+  const handleSetSubmissionStatus = async (trackingId: string, next: ReviewStatus) => {
+    const existing = submissions.find((s) => s.trackingId === trackingId);
+    const current: ReviewStatus = existing?.reviewStatus || 'Submitted';
+    if (current === next) return;
 
+    const prevSubmissions = structuredClone(submissions);
     setSubmissions((prev) =>
       prev.map((s) => (s.trackingId === trackingId ? { ...s, reviewStatus: next } : s))
     );
@@ -306,6 +307,12 @@ export default function App() {
       setSubmissions(prevSubmissions);
       addToast(`Failed to update status for ${trackingId}. Changes rolled back.`, 'error');
     }
+  };
+
+  const handleCycleStatus = async (trackingId: string, current: ReviewStatus) => {
+    const next: ReviewStatus =
+      current === 'Submitted' ? 'Under Review' : current === 'Under Review' ? 'Accepted' : 'Submitted';
+    await handleSetSubmissionStatus(trackingId, next);
   };
 
   const handleCheckIn = async (delegateId: string, day: 'day1' | 'day2', value: boolean) => {
@@ -558,15 +565,17 @@ export default function App() {
     }
   };
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     logAudit('Sign out', user?.email || 'admin', 'Secretariat session ended');
     try {
       sessionStorage.removeItem('etims_admin_locked');
     } catch {
       // ignore
     }
-    await logoutAdmin();
+    setDetailTarget(null);
+    setSelectedIds(new Set());
     setUser(null);
+    logoutAdmin();
   };
 
   const detailRecord = useMemo(() => {
@@ -1078,7 +1087,7 @@ export default function App() {
         record={detailRecord}
         type={detailTarget?.type || null}
         onClose={() => setDetailTarget(null)}
-        onCycleStatus={handleCycleStatus}
+        onSetStatus={handleSetSubmissionStatus}
         onToggleUtr={handleToggleUtr}
         onDelete={(type, id, label) => setDeleteConfirm({ type, ids: [id], label })}
       />

@@ -7,7 +7,6 @@ import {
   FileText,
   Mail,
   Printer,
-  RefreshCw,
   Trash2,
   UserCheck,
   X,
@@ -20,16 +19,22 @@ interface DetailDrawerProps {
   record: StoredSubmission | StoredDelegate | null;
   type: 'submission' | 'delegate' | null;
   onClose: () => void;
-  onCycleStatus: (trackingId: string, current: ReviewStatus) => void;
+  onSetStatus: (trackingId: string, next: ReviewStatus) => void;
   onToggleUtr: (del: StoredDelegate, current: boolean) => void;
   onDelete: (type: 'submission' | 'delegate', id: string, label: string) => void;
 }
+
+const REVIEW_STAGES: { status: ReviewStatus; stageLabel: string }[] = [
+  { status: 'Submitted', stageLabel: 'Stage 1: Submitted' },
+  { status: 'Under Review', stageLabel: 'Stage 3: Under Review' },
+  { status: 'Accepted', stageLabel: 'Stage 4: Accepted' },
+];
 
 export default function DetailDrawer({
   record,
   type,
   onClose,
-  onCycleStatus,
+  onSetStatus,
   onToggleUtr,
   onDelete,
 }: DetailDrawerProps) {
@@ -258,58 +263,81 @@ export default function DetailDrawer({
         </div>
 
         {/* Footer Quick Actions */}
-        <div className="border-t border-[#E7E0D6] bg-[#FAF8F5] px-6 py-4 flex flex-wrap items-center gap-2">
+        <div className="border-t border-[#E7E0D6] bg-[#FAF8F5] px-6 py-4 space-y-3">
           {sub && (
             <>
-              <button
-                type="button"
-                onClick={() => onCycleStatus(sub.trackingId, subStatus)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                <span>Cycle Status</span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  printSubmissionPass({
-                    trackingId: sub.trackingId,
-                    authorName: sub.authorName,
-                    email: sub.email,
-                    phone: sub.phone || 'Not Provided',
-                    institution: sub.institution || 'NSIT / Academic Delegate',
-                    trackTitle: sub.trackTitle,
-                    paperTitle: sub.paperTitle,
-                    fileName: sub.fileName || `${sub.trackingId}.pdf`,
-                    fileSize: sub.fileSize || '2.1 MB',
-                    submittedAt: sub.submittedAt,
-                  })
-                }
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer"
-              >
-                <Printer className="h-3.5 w-3.5" />
-                <span>Print Pass</span>
-              </button>
-              <a
-                href={`mailto:${encodeURIComponent(sub.email)}?subject=${encodeURIComponent(`ETIMS 2027 Manuscript Update - ${sub.trackingId}`)}`}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#1C1917]"
-              >
-                <Mail className="h-3.5 w-3.5" />
-                <span>Email Author</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => onDelete('submission', sub.trackingId, `${sub.paperTitle} (${sub.trackingId})`)}
-                className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white px-3 py-2 text-xs font-bold text-red-700 cursor-pointer transition-colors"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-                <span>Delete</span>
-              </button>
+              <div className="space-y-1.5">
+                <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
+                  Set Review Stage (Syncs Live to Public Tracker)
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {REVIEW_STAGES.map((item) => {
+                    const active = subStatus === item.status;
+                    return (
+                      <button
+                        key={item.status}
+                        type="button"
+                        onClick={() => onSetStatus(sub.trackingId, item.status)}
+                        aria-pressed={active}
+                        className={`rounded-xl px-2.5 py-2 text-[11px] font-bold border transition-all cursor-pointer ${
+                          active
+                            ? item.status === 'Accepted'
+                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                              : item.status === 'Under Review'
+                              ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                              : 'bg-[#7B1123] text-white border-[#7B1123] shadow-xs'
+                            : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#7B1123]/40'
+                        }`}
+                      >
+                        {item.stageLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    printSubmissionPass({
+                      trackingId: sub.trackingId,
+                      authorName: sub.authorName,
+                      email: sub.email,
+                      phone: sub.phone || 'Not Provided',
+                      institution: sub.institution || 'NSIT / Academic Delegate',
+                      trackTitle: sub.trackTitle,
+                      paperTitle: sub.paperTitle,
+                      fileName: sub.fileName || `${sub.trackingId}.pdf`,
+                      fileSize: sub.fileSize || '2.1 MB',
+                      submittedAt: sub.submittedAt,
+                    })
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print Pass</span>
+                </button>
+                <a
+                  href={`mailto:${encodeURIComponent(sub.email)}?subject=${encodeURIComponent(`ETIMS 2027 Manuscript Update - ${sub.trackingId}`)}`}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#1C1917]"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Email Author</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onDelete('submission', sub.trackingId, `${sub.paperTitle} (${sub.trackingId})`)}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white px-3 py-2 text-xs font-bold text-red-700 cursor-pointer transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Delete</span>
+                </button>
+              </div>
             </>
           )}
 
           {del && (
-            <>
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => onToggleUtr(del, delVerified)}
@@ -359,7 +387,7 @@ export default function DetailDrawer({
                 <Trash2 className="h-3.5 w-3.5" />
                 <span>Delete</span>
               </button>
-            </>
+            </div>
           )}
         </div>
       </aside>
