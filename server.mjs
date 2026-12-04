@@ -48,6 +48,7 @@ const API_ROUTES = {
   '/api/delegates': 'delegates.js',
   '/api/submissions': 'submissions.js',
   '/api/audit': 'audit.js',
+  '/api/file': 'file.js',
 };
 
 function setSecurityHeaders(res) {

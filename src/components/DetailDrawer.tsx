@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import {
   CheckCircle2,
   Clock,
+  Download,
+  ExternalLink,
   FileText,
   Mail,
   Printer,
@@ -135,6 +137,32 @@ export default function DetailDrawer({
                 <div className="col-span-2">
                   <div className="text-[10px] font-mono uppercase text-[#57534E]">Submitted At</div>
                   <div className="font-mono text-[#1C1917]">{sub.submittedAt}</div>
+                </div>
+                <div className="col-span-2 pt-2 border-t border-[#E7E0D6] flex flex-wrap items-center gap-2">
+                  {sub.hasFile ? (
+                    <>
+                      <a
+                        href={`/api/file?trackingId=${encodeURIComponent(sub.trackingId)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#7B1123] hover:bg-[#5C1324] px-3 py-1.5 text-[11px] font-bold text-white"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>View Uploaded File</span>
+                      </a>
+                      <a
+                        href={`/api/file?trackingId=${encodeURIComponent(sub.trackingId)}&download=1`}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3 py-1.5 text-[11px] font-bold text-[#7B1123]"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download</span>
+                      </a>
+                    </>
+                  ) : (
+                    <span className="text-[11px] text-[#78716C] italic">
+                      Metadata only — no uploaded file stored for this entry.
+                    </span>
+                  )}
                 </div>
               </div>
             </>

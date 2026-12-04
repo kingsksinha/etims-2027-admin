@@ -316,3 +316,10 @@ export async function appendKvAuditEntry(entry: any, maxEntries = 100): Promise<
   });
   return next;
 }
+
+export async function getKvObject(kvKey: string): Promise<any | null> {
+  if (!hasKvConfig()) return null;
+  const data = await kvRequest(`/get/${encodeURIComponent(kvKey)}`);
+  if (!data?.result) return null;
+  return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+}

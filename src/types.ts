@@ -12,6 +12,7 @@ export interface StoredSubmission {
   abstract?: string;
   fileName?: string;
   fileSize?: string;
+  hasFile?: boolean;
   submittedAt: string;
   reviewStatus?: ReviewStatus;
 }

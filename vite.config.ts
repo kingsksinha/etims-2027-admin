@@ -17,6 +17,7 @@ function localApiPlugin(): Plugin {
           '/api/delegates': '/api/delegates.ts',
           '/api/submissions': '/api/submissions.ts',
           '/api/audit': '/api/audit.ts',
+          '/api/file': '/api/file.ts',
         };
         const modulePath = routeMap[pathname];
         if (!modulePath) {
