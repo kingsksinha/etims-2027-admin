@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search, Trash2 } from 'lucide-react';
 import { CONVENOR } from '../utils/constants';
 import { printDelegatePass } from '../utils/printPass';
 import { normalizeUtr } from '../utils/utrDedup';
@@ -68,6 +68,7 @@ interface DelegatesTableProps {
   onClearSelection: () => void;
   onToggleUtr: (del: StoredDelegate, current: boolean) => void;
   onSelectRow: (del: StoredDelegate) => void;
+  onDeleteRow: (del: StoredDelegate) => void;
 }
 
 export default function DelegatesTable({
@@ -79,6 +80,7 @@ export default function DelegatesTable({
   onClearSelection,
   onToggleUtr,
   onSelectRow,
+  onDeleteRow,
 }: DelegatesTableProps) {
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<DelegateFilter>(getInitialDelegateFilter);
@@ -330,6 +332,18 @@ export default function DelegatesTable({
                         >
                           <Printer className="h-3 w-3" />
                           <span>Print</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteRow(del);
+                          }}
+                          aria-label={`Delete delegate ${del.fullName}`}
+                          title="Delete record"
+                          className="inline-flex items-center justify-center rounded-lg border border-[#E7E0D6] bg-white hover:border-red-300 hover:bg-red-50 p-1.5 text-[#78716C] hover:text-red-700 cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </td>

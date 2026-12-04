@@ -29,6 +29,8 @@ import { downloadCsv } from './utils/csvExport';
 import {
   appendAuditLog,
   checkSession,
+  deleteDelegateRecord,
+  deleteSubmissionRecord,
   fetchAuditLog,
   fetchCloudDelegates,
   fetchCloudSubmissions,
@@ -115,6 +117,11 @@ export default function App() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkProcessing, setBulkProcessing] = useState(false);
   const [dupVerifyConfirmCount, setDupVerifyConfirmCount] = useState<number | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<{
+    type: 'delegate' | 'submission';
+    ids: string[];
+    label: string;
+  } | null>(null);
   const [detailTarget, setDetailTarget] = useState<{ type: 'submission' | 'delegate'; id: string } | null>(null);
   const flaggedUtrsRef = useRef<Set<string>>(new Set());
 
@@ -437,6 +444,77 @@ export default function App() {
     }
   };
 
+  const executeDelete = async () => {
+    if (!deleteConfirm) return;
+    const { type, ids } = deleteConfirm;
+    setDeleteConfirm(null);
+    const idSet = new Set(ids);
+
+    if (type === 'delegate') {
+      const prevDelegates = structuredClone(delegates);
+      setDelegates((prev) => prev.filter((d) => !idSet.has(d.delegateId)));
+      if (detailTarget?.type === 'delegate' && idSet.has(detailTarget.id)) {
+        setDetailTarget(null);
+      }
+      setBulkProcessing(true);
+      try {
+        const results = await Promise.allSettled(ids.map((id) => deleteDelegateRecord(id)));
+        const succeededIds = new Set<string>();
+        results.forEach((r, idx) => {
+          if (r.status === 'fulfilled' && r.value) succeededIds.add(ids[idx]);
+        });
+        if (succeededIds.size === 0) {
+          setDelegates(prevDelegates);
+          addToast('Failed to delete delegate record(s). Rolled back.', 'error');
+        } else {
+          if (succeededIds.size < ids.length) {
+            setDelegates(prevDelegates.filter((d) => !succeededIds.has(d.delegateId)));
+          }
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of succeededIds) next.delete(id);
+            return next;
+          });
+          addToast(`Deleted ${succeededIds.size} of ${ids.length} delegate record(s)`, 'success');
+          logAudit(`Deleted ${succeededIds.size} delegate(s)`, ids.join(', '), 'Removed from cloud KV');
+        }
+      } finally {
+        setBulkProcessing(false);
+      }
+    } else {
+      const prevSubmissions = structuredClone(submissions);
+      setSubmissions((prev) => prev.filter((s) => !idSet.has(s.trackingId)));
+      if (detailTarget?.type === 'submission' && idSet.has(detailTarget.id)) {
+        setDetailTarget(null);
+      }
+      setBulkProcessing(true);
+      try {
+        const results = await Promise.allSettled(ids.map((id) => deleteSubmissionRecord(id)));
+        const succeededIds = new Set<string>();
+        results.forEach((r, idx) => {
+          if (r.status === 'fulfilled' && r.value) succeededIds.add(ids[idx]);
+        });
+        if (succeededIds.size === 0) {
+          setSubmissions(prevSubmissions);
+          addToast('Failed to delete manuscript record(s). Rolled back.', 'error');
+        } else {
+          if (succeededIds.size < ids.length) {
+            setSubmissions(prevSubmissions.filter((s) => !succeededIds.has(s.trackingId)));
+          }
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            for (const id of succeededIds) next.delete(id);
+            return next;
+          });
+          addToast(`Deleted ${succeededIds.size} of ${ids.length} manuscript(s)`, 'success');
+          logAudit(`Deleted ${succeededIds.size} manuscript(s)`, ids.join(', '), 'Removed from cloud KV');
+        }
+      } finally {
+        setBulkProcessing(false);
+      }
+    }
+  };
+
   const handleManualRefresh = async () => {
     const res = await loadAllData();
     if (res.ok) {
@@ -703,6 +781,13 @@ export default function App() {
               onClearSelection={clearSelection}
               onToggleUtr={handleToggleUtr}
               onSelectRow={(del) => setDetailTarget({ type: 'delegate', id: del.delegateId })}
+              onDeleteRow={(del) =>
+                setDeleteConfirm({
+                  type: 'delegate',
+                  ids: [del.delegateId],
+                  label: `${del.fullName} (${del.delegateId})`,
+                })
+              }
             />
           )}
           {activeTab === 'submissions' && (
@@ -714,6 +799,13 @@ export default function App() {
               onClearSelection={clearSelection}
               onCycleStatus={handleCycleStatus}
               onSelectRow={(sub) => setDetailTarget({ type: 'submission', id: sub.trackingId })}
+              onDeleteRow={(sub) =>
+                setDeleteConfirm({
+                  type: 'submission',
+                  ids: [sub.trackingId],
+                  label: `${sub.paperTitle} (${sub.trackingId})`,
+                })
+              }
             />
           )}
           {activeTab === 'checkin' && (
@@ -781,6 +873,20 @@ export default function App() {
               >
                 Export Selected CSV
               </button>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() =>
+                  setDeleteConfirm({
+                    type: activeTab === 'submissions' ? 'submission' : 'delegate',
+                    ids: Array.from(selectedIds),
+                    label: `${selectedIds.size} selected ${activeTab === 'submissions' ? 'manuscript(s)' : 'delegate(s)'}`,
+                  })
+                }
+                className="rounded-xl bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+              >
+                Delete Selected
+              </button>
             </div>
           </div>
         </div>
@@ -833,6 +939,50 @@ export default function App() {
         </div>
       )}
 
+      {/* Delete Confirmation Modal */}
+      {deleteConfirm && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm record deletion"
+          className="fixed inset-0 z-[130] flex items-center justify-center bg-black/40 backdrop-blur-xs p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-red-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="font-heading text-base font-bold text-[#1C1917]">
+                  Delete Record{deleteConfirm.ids.length > 1 ? 's' : ''}?
+                </h3>
+                <p className="text-xs text-[#57534E] leading-relaxed break-words">
+                  Permanently remove <strong className="text-[#1C1917]">{deleteConfirm.label}</strong> from
+                  the cloud database? This cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteConfirm(null)}
+                className="rounded-xl border border-[#E7E0D6] bg-white hover:bg-[#FAF8F5] px-4 py-2 text-xs font-bold text-[#1C1917] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeDelete}
+                className="rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+              >
+                Delete Permanently
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Slide-out Record Detail Drawer */}
       <DetailDrawer
         record={detailRecord}
@@ -840,6 +990,7 @@ export default function App() {
         onClose={() => setDetailTarget(null)}
         onCycleStatus={handleCycleStatus}
         onToggleUtr={handleToggleUtr}
+        onDelete={(type, id, label) => setDeleteConfirm({ type, ids: [id], label })}
       />
     </div>
   );

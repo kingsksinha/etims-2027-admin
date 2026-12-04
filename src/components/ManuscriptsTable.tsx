@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Search } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { printSubmissionPass } from '../utils/printPass';
 import TableCheckbox from './TableCheckbox';
 import type { ReviewStatus, StoredSubmission } from '../types';
@@ -27,6 +27,7 @@ interface ManuscriptsTableProps {
   onClearSelection: () => void;
   onCycleStatus: (trackingId: string, current: ReviewStatus) => void;
   onSelectRow: (sub: StoredSubmission) => void;
+  onDeleteRow: (sub: StoredSubmission) => void;
 }
 
 export default function ManuscriptsTable({
@@ -37,6 +38,7 @@ export default function ManuscriptsTable({
   onClearSelection,
   onCycleStatus,
   onSelectRow,
+  onDeleteRow,
 }: ManuscriptsTableProps) {
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<ManuscriptFilter>(getInitialManuscriptFilter);
@@ -212,27 +214,41 @@ export default function ManuscriptsTable({
                       </button>
                     </td>
                     <td className="px-5 py-3.5 text-right">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          printSubmissionPass({
-                            trackingId: sub.trackingId,
-                            authorName: sub.authorName,
-                            email: sub.email,
-                            phone: sub.phone || 'Not Provided',
-                            institution: sub.institution || 'NSIT / Academic Delegate',
-                            trackTitle: sub.trackTitle,
-                            paperTitle: sub.paperTitle,
-                            fileName: sub.fileName || `${sub.trackingId}.pdf`,
-                            fileSize: sub.fileSize || '2.1 MB',
-                            submittedAt: sub.submittedAt,
-                          });
-                        }}
-                        className="rounded-lg border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-2.5 py-1 text-[11px] font-bold text-[#7B1123] cursor-pointer"
-                      >
-                        Print Slip
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            printSubmissionPass({
+                              trackingId: sub.trackingId,
+                              authorName: sub.authorName,
+                              email: sub.email,
+                              phone: sub.phone || 'Not Provided',
+                              institution: sub.institution || 'NSIT / Academic Delegate',
+                              trackTitle: sub.trackTitle,
+                              paperTitle: sub.paperTitle,
+                              fileName: sub.fileName || `${sub.trackingId}.pdf`,
+                              fileSize: sub.fileSize || '2.1 MB',
+                              submittedAt: sub.submittedAt,
+                            });
+                          }}
+                          className="rounded-lg border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-2.5 py-1 text-[11px] font-bold text-[#7B1123] cursor-pointer"
+                        >
+                          Print Slip
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onDeleteRow(sub);
+                          }}
+                          aria-label={`Delete manuscript ${sub.trackingId}`}
+                          title="Delete record"
+                          className="inline-flex items-center justify-center rounded-lg border border-[#E7E0D6] bg-white hover:border-red-300 hover:bg-red-50 p-1.5 text-[#78716C] hover:text-red-700 cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

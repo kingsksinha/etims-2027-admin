@@ -8,6 +8,7 @@ import {
   Mail,
   Printer,
   RefreshCw,
+  Trash2,
   UserCheck,
   X,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ interface DetailDrawerProps {
   onClose: () => void;
   onCycleStatus: (trackingId: string, current: ReviewStatus) => void;
   onToggleUtr: (del: StoredDelegate, current: boolean) => void;
+  onDelete: (type: 'submission' | 'delegate', id: string, label: string) => void;
 }
 
 export default function DetailDrawer({
@@ -29,6 +31,7 @@ export default function DetailDrawer({
   onClose,
   onCycleStatus,
   onToggleUtr,
+  onDelete,
 }: DetailDrawerProps) {
   useEffect(() => {
     if (!record) return;
@@ -294,6 +297,14 @@ export default function DetailDrawer({
                 <Mail className="h-3.5 w-3.5" />
                 <span>Email Author</span>
               </a>
+              <button
+                type="button"
+                onClick={() => onDelete('submission', sub.trackingId, `${sub.paperTitle} (${sub.trackingId})`)}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white px-3 py-2 text-xs font-bold text-red-700 cursor-pointer transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
+              </button>
             </>
           )}
 
@@ -340,6 +351,14 @@ export default function DetailDrawer({
                 <Mail className="h-3.5 w-3.5" />
                 <span>Email Pass</span>
               </a>
+              <button
+                type="button"
+                onClick={() => onDelete('delegate', del.delegateId, `${del.fullName} (${del.delegateId})`)}
+                className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 hover:bg-red-600 hover:text-white px-3 py-2 text-xs font-bold text-red-700 cursor-pointer transition-colors"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+                <span>Delete</span>
+              </button>
             </>
           )}
         </div>

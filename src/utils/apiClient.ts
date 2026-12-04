@@ -89,6 +89,26 @@ export async function patchSubmissionStatus(
   return res.ok;
 }
 
+export async function deleteDelegateRecord(delegateId: string): Promise<boolean> {
+  const res = await fetch('/api/delegates', {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ delegateId }),
+  });
+  return res.ok;
+}
+
+export async function deleteSubmissionRecord(trackingId: string): Promise<boolean> {
+  const res = await fetch('/api/submissions', {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trackingId }),
+  });
+  return res.ok;
+}
+
 export async function fetchAuditLog(): Promise<AuditLogEntry[]> {
   try {
     const res = await fetch('/api/audit', { credentials: 'include' });

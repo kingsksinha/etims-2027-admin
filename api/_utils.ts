@@ -323,3 +323,32 @@ export async function getKvObject(kvKey: string): Promise<any | null> {
   if (!data?.result) return null;
   return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
 }
+
+export async function deleteKvItem(
+  kvKey: string,
+  idField: string,
+  idValue: string
+): Promise<boolean> {
+  if (!hasKvConfig()) {
+    if (!isProductionEnv()) {
+      const existing = LOCAL_DEV_STORE[kvKey] || [];
+      const next = existing.filter((item) => item[idField] !== idValue);
+      LOCAL_DEV_STORE[kvKey] = next;
+      return next.length < existing.length;
+    }
+    return false;
+  }
+  const existing = await listKvArray(kvKey);
+  const next = existing.filter((item) => item[idField] !== idValue);
+  if (next.length === existing.length) return false;
+  await kvRequest(`/set/${encodeURIComponent(kvKey)}`, {
+    method: 'POST',
+    body: JSON.stringify(next),
+  });
+  return true;
+}
+
+export async function deleteKvKey(kvKey: string): Promise<void> {
+  if (!hasKvConfig()) return;
+  await kvRequest(`/del/${encodeURIComponent(kvKey)}`, { method: 'POST' }).catch(() => {});
+}

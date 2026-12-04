@@ -1,4 +1,5 @@
 import {
+  deleteKvItem,
   getSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
@@ -53,6 +54,17 @@ export default async function handler(req: any, res: any) {
 
       const updated = await patchKvItem(KV_DELEGATES_KEY, 'delegateId', delegateId.trim(), patch);
       res.status(200).json({ success: true, cloudSynced: hasKvConfig(), delegate: updated });
+      return;
+    }
+
+    if (req.method === 'DELETE') {
+      const delegateId = String(req.body?.delegateId || req.query?.delegateId || '').trim();
+      if (!delegateId) {
+        res.status(400).json({ success: false, message: 'delegateId is required.' });
+        return;
+      }
+      const deleted = await deleteKvItem(KV_DELEGATES_KEY, 'delegateId', delegateId);
+      res.status(200).json({ success: true, cloudSynced: hasKvConfig(), deleted });
       return;
     }
 
