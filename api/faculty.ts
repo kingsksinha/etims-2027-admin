@@ -72,7 +72,10 @@ export default async function handler(req: any, res: any) {
   if (!session) {
     return res.status(401).json({ success: false, message: 'Unauthorized' });
   }
-  if (!session.isSuperAdmin) {
+  const superAdminEmail = (process.env.ADMIN_EMAIL?.trim() || 'admin@nsiterp.in').toLowerCase();
+  const isSuper =
+    Boolean(session.isSuperAdmin) || session.email.toLowerCase() === superAdminEmail;
+  if (!isSuper) {
     return res.status(403).json({
       success: false,
       message: 'Forbidden: Only Super Admin (admin@nsiterp.in) can manage faculty access.',
