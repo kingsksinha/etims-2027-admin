@@ -1,6 +1,6 @@
 import { useState, useMemo } from 'react';
 import { ChevronDown, ChevronUp, Clock, History, Globe, Search, FileSpreadsheet } from 'lucide-react';
-import { downloadCsv } from '../utils/csvExport';
+import { exportAuditExcel } from '../utils/etimsWorkbooks';
 import type { AuditLogEntry } from '../types';
 
 interface AuditLogPanelProps {
@@ -61,11 +61,7 @@ export default function AuditLogPanel({
   }, [entries, searchQuery]);
 
   const handleExportAudit = () => {
-    downloadCsv(
-      'ETIMS2027_Audit_Log.csv',
-      ['Timestamp', 'Actor', 'IP Address', 'Action', 'Target', 'Detail'],
-      filteredEntries.map((e) => [e.timestamp, e.actor, e.ip || 'N/A', e.action, e.targetId, e.detail])
-    );
+    exportAuditExcel('ETIMS2027_Audit_Log.xlsx', filteredEntries);
   };
 
   return (
@@ -112,7 +108,7 @@ export default function AuditLogPanel({
               className="inline-flex items-center gap-1.5 self-start sm:self-auto rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3 py-1.5 text-[11px] font-bold text-[#7B1123] cursor-pointer"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Export Log CSV</span>
+              <span>Export Log Excel</span>
             </button>
           </div>
           <div className="max-h-[32rem] overflow-y-auto divide-y divide-[#E7E0D6]">

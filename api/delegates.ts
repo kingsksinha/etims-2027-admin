@@ -31,41 +31,178 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
     const resendKey = process.env.RESEND_API_KEY?.trim();
     if (!brevoKey && !resendKey) return false;
 
-    const subject = `Official Payment Receipt & Pass Confirmed — ${delegate.delegateId} (ETIMS 2027)`;
+    const verifiedAtDisplay =
+      delegate.utrVerifiedAt ||
+      new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    const receiptNo = `RCPT-${String(delegate.delegateId || 'ETIMS27').replace(/[^A-Z0-9-]/gi, '')}`;
+    const subject = `Official Payment Receipt (${receiptNo}) & Pass Confirmed — ETIMS 2027`;
     const html = `<!DOCTYPE html>
 <html lang="en">
-<head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:24px;background:#FAF8F5;font-family:'Segoe UI',Arial,sans-serif;color:#1C1917;">
-  <div style="max-width:560px;margin:0 auto;background:#FFFFFF;border:1px solid #E7E0D6;border-radius:16px;overflow:hidden;">
-    <div style="background:#7B1123;padding:20px 24px;color:#FFFFFF;">
-      <div style="font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:#F3D993;font-weight:700;">
-        ETIMS 2027 &bull; Official Finance Receipt
-      </div>
-      <h1 style="margin:6px 0 0;font-size:20px;font-weight:800;">Payment Verified &amp; Receipt Issued</h1>
-    </div>
-    <div style="padding:24px;font-size:14px;line-height:1.6;color:#44403C;">
-      <p style="margin:0 0 12px;">Dear <strong>${escapeHtml(delegate.fullName || 'Delegate')}</strong>,</p>
-      <p style="margin:0 0 16px;">Your conference registration payment has been verified by the <strong>ETIMS 2027 Finance Desk</strong>. Please keep this email as your official payment receipt.</p>
-      <div style="background:#FAF8F5;border:1px solid #BF982E;border-radius:12px;padding:16px;margin-bottom:16px;">
-        <div style="font-size:11px;text-transform:uppercase;color:#78716C;font-weight:700;">Confirmed Delegate Pass ID</div>
-        <div style="font-family:Consolas,monospace;font-size:20px;font-weight:900;color:#7B1123;margin:4px 0 10px;">${escapeHtml(delegate.delegateId)}</div>
-        <div style="font-size:13px;"><strong>Delegate Name:</strong> ${escapeHtml(delegate.fullName)}</div>
-        <div style="font-size:13px;"><strong>Institution:</strong> ${escapeHtml(delegate.institution)}</div>
-        <div style="font-size:13px;"><strong>Category:</strong> ${escapeHtml(delegate.category)} (${escapeHtml(delegate.badge)})</div>
-        <div style="font-size:13px;"><strong>Amount Paid:</strong> ${escapeHtml(delegate.feeAmount)}</div>
-        <div style="font-size:13px;"><strong>Payment Mode:</strong> ${escapeHtml(delegate.paymentMode)}</div>
-        <div style="font-size:13px;"><strong>UTR / Reference:</strong> ${escapeHtml(delegate.utrNumber || 'Desk')}</div>
-        <div style="font-size:13px;"><strong>Verified At:</strong> ${escapeHtml(delegate.utrVerifiedAt || new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }))}</div>
-        <div style="font-size:13px;color:#047857;font-weight:700;margin-top:6px;">Status: PAID &amp; VERIFIED</div>
-      </div>
-      <p style="margin:0;font-size:13px;color:#57534E;">
-        <strong>Conference Venue:</strong> Netaji Subhas Institute of Technology (NSIT), Amhara, Bihta, Patna, Bihar &bull; <strong>Dates:</strong> 23–24 July 2027.
-      </p>
-    </div>
-    <div style="background:#FAF8F5;border-top:1px solid #E7E0D6;padding:14px 24px;font-size:12px;color:#57534E;">
-      Organizing Secretariat: Dr. Atif Hussain &bull; etims2027@nsiterp.in &bull; +91 83402 58426
-    </div>
-  </div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:24px 12px;background-color:#F5F1EA;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1C1917;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;width:100%;background-color:#FFFFFF;border:1px solid #E7E0D6;border-radius:16px;overflow:hidden;box-shadow:0 4px 20px rgba(28,25,23,0.06);">
+          <!-- Header -->
+          <tr>
+            <td style="background-color:#7B1123;padding:24px 28px;border-bottom:4px solid #BF982E;">
+              <div style="font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#F3D993;font-weight:700;">
+                ETIMS 2027 &bull; Official Finance Receipt
+              </div>
+              <h1 style="margin:6px 0 4px;font-size:22px;line-height:1.25;font-weight:800;color:#FFFFFF;">
+                Payment Verified &amp; Receipt Issued
+              </h1>
+              <div style="font-size:12px;color:#F5E6E8;line-height:1.4;">
+                1st National Conference on Emerging Technologies, Innovation &amp; Multidisciplinary Studies &bull; NSIT, Bihta, Patna
+              </div>
+            </td>
+          </tr>
+
+          <!-- Receipt Meta Strip -->
+          <tr>
+            <td style="background-color:#FAF8F5;padding:12px 28px;border-bottom:1px solid #E7E0D6;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-size:12px;color:#57534E;">
+                    <strong style="color:#1C1917;">Receipt No:</strong>
+                    <span style="font-family:Consolas,Monaco,monospace;color:#7B1123;font-weight:700;">${escapeHtml(receiptNo)}</span>
+                  </td>
+                  <td align="right">
+                    <span style="display:inline-block;background-color:#DCFCE7;color:#166534;border:1px solid #86EFAC;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:0.4px;">
+                      PAID &amp; VERIFIED
+                    </span>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Body -->
+          <tr>
+            <td style="padding:24px 28px;">
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#1C1917;">
+                Dear <strong>${escapeHtml(delegate.fullName || 'Delegate')}</strong>,
+              </p>
+              <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#44403C;">
+                Thank you for registering for <strong>ETIMS 2027</strong>. Your registration fee payment has been verified by the Finance Desk, and your delegate pass is now confirmed. Please retain this email as your official payment receipt.
+              </p>
+
+              <!-- Pass Highlight Box -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FAF8F5;border:1.5px solid #BF982E;border-radius:12px;margin-bottom:20px;">
+                <tr>
+                  <td style="padding:16px 20px;" align="center">
+                    <div style="font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#78716C;font-weight:700;">
+                      Confirmed Delegate Pass ID
+                    </div>
+                    <div style="font-family:Consolas,Monaco,monospace;font-size:24px;font-weight:900;color:#7B1123;letter-spacing:0.8px;margin:4px 0 6px;">
+                      ${escapeHtml(delegate.delegateId)}
+                    </div>
+                    <div style="font-size:12px;color:#57534E;">
+                      ${escapeHtml(delegate.badge || delegate.category)} &bull; ${escapeHtml(delegate.presentationType || 'Delegate')}
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- Itemized Receipt Table -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #E7E0D6;border-radius:12px;overflow:hidden;margin-bottom:20px;">
+                <tr>
+                  <td colspan="2" style="background-color:#F5F1EA;padding:10px 16px;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#7B1123;border-bottom:1px solid #E7E0D6;">
+                    Receipt Breakdown
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;width:40%;">Delegate Name</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;font-weight:600;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate.fullName)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;">Email Address</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(toEmail)}</td>
+                </tr>
+                ${
+                  delegate.phone
+                    ? `<tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;">Phone</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate.phone)}</td>
+                </tr>`
+                    : ''
+                }
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;">Institution</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate.institution)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;">Category</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate.category)} (${escapeHtml(delegate.badge)})</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;">Payment Mode</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate.paymentMode)}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #F0EAE1;">UTR / Reference</td>
+                  <td style="padding:10px 16px;font-size:13px;font-family:Consolas,Monaco,monospace;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate.utrNumber || 'Desk')}</td>
+                </tr>
+                <tr>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #E7E0D6;">Verified At</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #E7E0D6;">${escapeHtml(verifiedAtDisplay)}</td>
+                </tr>
+                <tr style="background-color:#FAF8F5;">
+                  <td style="padding:12px 16px;font-size:14px;font-weight:800;color:#1C1917;">Total Amount Paid</td>
+                  <td style="padding:12px 16px;font-size:16px;font-weight:900;color:#7B1123;">${escapeHtml(delegate.feeAmount)}</td>
+                </tr>
+              </table>
+
+              <!-- Next Steps -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFFDF8;border-left:4px solid #BF982E;border-radius:0 8px 8px 0;margin-bottom:20px;">
+                <tr>
+                  <td style="padding:12px 16px;font-size:13px;line-height:1.55;color:#44403C;">
+                    <strong style="color:#7B1123;">Conference Check-In &amp; Next Steps:</strong><br />
+                    &bull; Present your Pass ID (<strong>${escapeHtml(delegate.delegateId)}</strong>) at the NSIT Registration Desk on <strong>23–24 July 2027</strong>.<br />
+                    &bull; Submitting a research paper? Use this same Delegate Pass ID on the submission portal.<br />
+                    &bull; Venue: Netaji Subhas Institute of Technology (NSIT), Amhara, Bihta, Patna, Bihar.
+                  </td>
+                </tr>
+              </table>
+
+              <!-- CTA Button -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="padding-top:4px;">
+                    <a href="https://etims--2027.vercel.app/registration" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#7B1123;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 24px;border-radius:10px;border:1px solid #BF982E;">
+                      Open ETIMS 2027 Portal
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background-color:#FAF8F5;border-top:1px solid #E7E0D6;padding:16px 28px;font-size:12px;line-height:1.5;color:#57534E;text-align:center;">
+              <strong>Organizing Secretariat:</strong> Dr. Atif Hussain &bull;
+              <a href="mailto:etims2027@nsiterp.in" style="color:#7B1123;text-decoration:none;">etims2027@nsiterp.in</a> &bull;
+              +91 83402 58426<br />
+              <span style="font-size:11px;color:#78716C;">This is an automated official receipt generated by the ETIMS 2027 Finance Desk.</span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 

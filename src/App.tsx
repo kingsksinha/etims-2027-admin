@@ -21,7 +21,7 @@ import { useToast } from './context/ToastContext';
 import { guardedFetch, getSessionUsageStats, onServiceUnavailable, type SessionUsageStats } from './utils/apiGuard';
 import { detectDuplicateUtrs, normalizeUtr } from './utils/utrDedup';
 import { RESEARCH_TRACKS } from './utils/constants';
-import { downloadCsv } from './utils/csvExport';
+import { exportDelegatesExcel, exportManuscriptsExcel, parseFeeNumeric } from './utils/etimsWorkbooks';
 import {
   appendAuditLog,
   checkSession,
@@ -35,69 +35,6 @@ import {
   patchSubmissionStatus,
 } from './utils/apiClient';
 import type { AdminUser, AuditLogEntry, ReviewStatus, StoredDelegate, StoredSubmission } from './types';
-
-function parseFeeNumeric(feeAmount: string): number {
-  const digits = feeAmount.replace(/[^0-9]/g, '');
-  return digits ? parseInt(digits, 10) : 0;
-}
-
-function buildManuscriptCsvRows(rows: StoredSubmission[]) {
-  return rows.map((s) => [
-    s.trackingId,
-    s.paperTitle,
-    s.trackTitle,
-    s.authorName,
-    s.email,
-    s.institution || 'N/A',
-    s.reviewStatus || 'Submitted',
-    s.submittedAt,
-  ]);
-}
-
-function buildDelegateCsvRows(rows: StoredDelegate[]) {
-  return rows.map((d) => [
-    d.delegateId,
-    d.fullName,
-    d.category,
-    parseFeeNumeric(d.feeAmount),
-    d.presentationType,
-    d.email,
-    d.emailVerified ? 'Yes' : 'Legacy',
-    d.paymentMode,
-    d.utrNumber || 'N/A',
-    d.utrVerified ? 'Verified' : 'Pending Check',
-    d.checkedInDay1 ? 'Yes' : 'No',
-    d.checkedInDay2 ? 'Yes' : 'No',
-    d.registeredAt,
-  ]);
-}
-
-const MANUSCRIPT_CSV_HEADERS = [
-  'Tracking ID',
-  'Title',
-  'Track',
-  'Author',
-  'Email',
-  'Institution',
-  'Status',
-  'Submitted At',
-];
-
-const DELEGATE_CSV_HEADERS = [
-  'Delegate ID',
-  'Full Name',
-  'Category',
-  'Tariff (INR)',
-  'Role',
-  'Email',
-  'Email Verified',
-  'Payment Mode',
-  'UTR / Ref Number',
-  'Finance Verified',
-  'Day 1',
-  'Day 2',
-  'Registered At',
-];
 
 const VALID_VIEWS: DashboardView[] = [
   'overview',
@@ -516,14 +453,14 @@ export default function App() {
   const handleExportSelectedCsv = () => {
     if (activeView === 'submissions') {
       const chosen = submissions.filter((s) => selectedIds.has(s.trackingId));
-      downloadCsv('ETIMS2027_Selected_Manuscripts.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(chosen));
-      addToast(`Exported ${chosen.length} selected manuscripts`, 'info');
-      logAudit(`Exported Selected Manuscripts CSV (${chosen.length} rows)`, 'CSV', 'Selected rows');
+      exportManuscriptsExcel('ETIMS2027_Selected_Manuscripts.xlsx', chosen);
+      addToast(`Exported ${chosen.length} selected manuscripts (.xlsx)`, 'info');
+      logAudit(`Exported Selected Manuscripts Excel (${chosen.length} rows)`, 'EXCEL', 'Selected rows');
     } else if (activeView === 'delegates') {
       const chosen = delegates.filter((d) => selectedIds.has(d.delegateId));
-      downloadCsv('ETIMS2027_Selected_Delegates.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(chosen));
-      addToast(`Exported ${chosen.length} selected delegates`, 'info');
-      logAudit(`Exported Selected Delegates CSV (${chosen.length} rows)`, 'CSV', 'Selected rows');
+      exportDelegatesExcel('ETIMS2027_Selected_Delegates.xlsx', chosen);
+      addToast(`Exported ${chosen.length} selected delegates (.xlsx)`, 'info');
+      logAudit(`Exported Selected Delegates Excel (${chosen.length} rows)`, 'EXCEL', 'Selected rows');
     }
   };
 
@@ -652,11 +589,11 @@ export default function App() {
 
   const handleExportFullCsv = () => {
     if (isReviewer) {
-      downloadCsv('ETIMS2027_Manuscripts_Export.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(submissions));
-      logAudit(`Exported Manuscripts CSV (${submissions.length} rows)`, 'CSV', 'Full dataset');
+      exportManuscriptsExcel('ETIMS2027_Manuscripts_Export.xlsx', submissions);
+      logAudit(`Exported Manuscripts Excel (${submissions.length} rows)`, 'EXCEL', 'Full dataset');
     } else {
-      downloadCsv('ETIMS2027_Delegates_Finance_Export.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(delegates));
-      logAudit(`Exported Finance CSV (${delegates.length} rows)`, 'CSV', 'Full dataset');
+      exportDelegatesExcel('ETIMS2027_Delegates_Finance_Export.xlsx', delegates);
+      logAudit(`Exported Finance Excel (${delegates.length} rows)`, 'EXCEL', 'Full dataset');
     }
   };
 
@@ -874,7 +811,7 @@ export default function App() {
                 onClick={handleExportSelectedCsv}
                 className="rounded-xl bg-[#BF982E] hover:bg-[#a98524] px-3 py-1.5 text-xs font-bold text-[#1C1917] cursor-pointer disabled:opacity-50"
               >
-                Export Selected CSV
+                Export Selected Excel
               </button>
               <button
                 type="button"

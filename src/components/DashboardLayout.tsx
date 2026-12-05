@@ -349,7 +349,7 @@ export default function DashboardLayout({
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123] bg-white hover:bg-[#7B1123] hover:text-white px-3 py-2 text-xs font-bold text-[#7B1123] transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">{isReviewer ? 'Manuscripts CSV' : 'Export CSV'}</span>
+              <span className="hidden sm:inline">{isReviewer ? 'Manuscripts Excel' : 'Export Excel'}</span>
             </button>
             <a
               href="https://etims--2027.vercel.app"
