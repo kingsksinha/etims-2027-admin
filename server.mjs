@@ -50,6 +50,7 @@ const API_ROUTES = {
   '/api/audit': 'audit.js',
   '/api/file': 'file.js',
   '/api/site-config': 'site-config.js',
+  '/api/faculty': 'faculty.js',
 };
 
 function setSecurityHeaders(res) {

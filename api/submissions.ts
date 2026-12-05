@@ -22,6 +22,13 @@ export default async function handler(req: any, res: any) {
     res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
     return;
   }
+  const canAccessSubmissions =
+    session.isSuperAdmin ||
+    (Array.isArray(session.permissions) ? session.permissions.includes('submissions') : true);
+  if (!canAccessSubmissions) {
+    res.status(403).json({ success: false, message: 'Forbidden: Manuscript review access required.' });
+    return;
+  }
 
   try {
     if (req.method === 'GET') {

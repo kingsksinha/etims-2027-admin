@@ -21,7 +21,12 @@ export default async function handler(req: any, res: any) {
     res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
     return;
   }
-  if (session.role === 'reviewer') {
+  const canAccessDelegates =
+    session.isSuperAdmin ||
+    (Array.isArray(session.permissions)
+      ? session.permissions.includes('delegates') || session.permissions.includes('checkin')
+      : session.role !== 'reviewer');
+  if (!canAccessDelegates) {
     res.status(403).json({ success: false, message: 'Forbidden: Secretariat Finance access required.' });
     return;
   }

@@ -3,6 +3,7 @@ import {
   KV_SITE_CONFIG_KEY,
   appendKvAuditEntry,
   deleteKvKey,
+  getClientIp,
   getKvObject,
   getSession,
   hasKvConfig,
@@ -18,8 +19,11 @@ export default async function handler(req: any, res: any) {
   if (!session) {
     return res.status(401).json({ success: false, message: 'Unauthorized' });
   }
-  if (session.role !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Forbidden: Secretariat Admin access required.' });
+  const hasCmsAccess =
+    session.isSuperAdmin ||
+    (Array.isArray(session.permissions) ? session.permissions.includes('cms') : session.role === 'admin');
+  if (!hasCmsAccess) {
+    return res.status(403).json({ success: false, message: 'Forbidden: Website CMS access required.' });
   }
 
   try {
@@ -55,6 +59,7 @@ export default async function handler(req: any, res: any) {
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
         actor: session.email,
+        ip: getClientIp(req),
         action: 'SITE_CONFIG_UPDATED',
         targetId: 'CMS',
         detail: 'Published live website content updates',
@@ -73,6 +78,7 @@ export default async function handler(req: any, res: any) {
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
         actor: session.email,
+        ip: getClientIp(req),
         action: 'SITE_CONFIG_RESET',
         targetId: 'CMS',
         detail: 'Reset website content to default brochure values',

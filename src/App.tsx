@@ -13,6 +13,7 @@ import DelegatesTable, { buildDelegateEmailHref } from './components/DelegatesTa
 import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
 import SiteCmsEditor from './components/SiteCmsEditor';
+import FacultyAccessPanel from './components/FacultyAccessPanel';
 import AuditLogPanel from './components/AuditLogPanel';
 import DetailDrawer from './components/DetailDrawer';
 import SessionTimeoutGuard from './components/SessionTimeoutGuard';
@@ -98,7 +99,15 @@ const DELEGATE_CSV_HEADERS = [
   'Registered At',
 ];
 
-const VALID_VIEWS: DashboardView[] = ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'audit'];
+const VALID_VIEWS: DashboardView[] = [
+  'overview',
+  'delegates',
+  'submissions',
+  'checkin',
+  'cms',
+  'faculty',
+  'audit',
+];
 
 function getInitialViewFromUrl(): DashboardView {
   try {
@@ -109,14 +118,25 @@ function getInitialViewFromUrl(): DashboardView {
   }
 }
 
-function sanitizeViewForRole(view: DashboardView, isReviewer: boolean): DashboardView {
-  if (isReviewer && (view === 'delegates' || view === 'checkin' || view === 'cms')) {
-    return 'overview';
+function getAllowedViewsForUser(u: AdminUser | null): DashboardView[] {
+  if (!u) return ['overview'];
+  if (u.isSuperAdmin || u.email.toLowerCase() === 'admin@nsiterp.in') {
+    return ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'faculty', 'audit'];
   }
-  if (!isReviewer && view === 'submissions') {
-    return 'overview';
+  if (Array.isArray(u.permissions) && u.permissions.length > 0) {
+    const filtered = u.permissions.filter(
+      (p): p is DashboardView => VALID_VIEWS.includes(p as DashboardView) && p !== 'faculty'
+    );
+    if (!filtered.includes('overview')) filtered.unshift('overview');
+    return Array.from(new Set(filtered));
   }
-  return view;
+  return u.role === 'reviewer'
+    ? ['overview', 'submissions', 'audit']
+    : ['overview', 'delegates', 'checkin', 'cms', 'audit'];
+}
+
+function sanitizeViewForUser(view: DashboardView, allowed: DashboardView[]): DashboardView {
+  return allowed.includes(view) ? view : 'overview';
 }
 
 export default function App() {
@@ -171,45 +191,37 @@ export default function App() {
     [user?.email]
   );
 
+  const isSuperAdmin = Boolean(user?.isSuperAdmin) || user?.email?.toLowerCase() === 'admin@nsiterp.in';
   const isReviewer = user?.role === 'reviewer';
+  const allowedViews = useMemo(() => getAllowedViewsForUser(user), [user]);
 
   const loadAllData = useCallback(async () => {
     setSyncing(true);
     try {
-      if (isReviewer) {
-        const [subRes, auditRes] = await Promise.all([
-          fetchCloudSubmissions(),
-          fetchAuditLog(),
-        ]);
-        setCloudSynced(subRes.cloudSynced);
-        setDelegates([]);
-        setSubmissions(subRes.submissions);
-        setAuditEntries(auditRes);
-        setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
-        setUsageStats(getSessionUsageStats());
-        return {
-          ok: true,
-          delegatesCount: 0,
-          submissionsCount: subRes.submissions.length,
-        };
-      }
+      const canDelegates = allowedViews.includes('delegates') || allowedViews.includes('checkin');
+      const canSubmissions = allowedViews.includes('submissions');
+      const canCms = allowedViews.includes('cms');
 
-      const [delRes, auditRes, cmsRes] = await Promise.all([
-        fetchCloudDelegates(),
+      const [delRes, subRes, auditRes, cmsRes] = await Promise.all([
+        canDelegates ? fetchCloudDelegates() : Promise.resolve(null),
+        canSubmissions ? fetchCloudSubmissions() : Promise.resolve(null),
         fetchAuditLog(),
-        guardedFetch('/api/site-config').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        canCms
+          ? guardedFetch('/api/site-config').then((r) => (r.ok ? r.json() : null)).catch(() => null)
+          : Promise.resolve(null),
       ]);
-      setCloudSynced(delRes.cloudSynced);
-      setDelegates(delRes.delegates);
-      setSubmissions([]);
+
+      setCloudSynced(Boolean(delRes?.cloudSynced ?? subRes?.cloudSynced));
+      setDelegates(delRes?.delegates || []);
+      setSubmissions(subRes?.submissions || []);
       setAuditEntries(auditRes);
       setCmsUpdatedAt(cmsRes?.config?.updatedAt || null);
       setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
       setUsageStats(getSessionUsageStats());
       return {
         ok: true,
-        delegatesCount: delRes.delegates.length,
-        submissionsCount: 0,
+        delegatesCount: delRes?.delegates.length || 0,
+        submissionsCount: subRes?.submissions.length || 0,
       };
     } catch {
       setUsageStats(getSessionUsageStats());
@@ -217,14 +229,14 @@ export default function App() {
     } finally {
       setSyncing(false);
     }
-  }, [isReviewer]);
+  }, [allowedViews]);
 
   useEffect(() => {
     checkSession().then((u) => {
       setUser(u);
       if (u) {
-        const sanitized = sanitizeViewForRole(getInitialViewFromUrl(), u.role === 'reviewer');
-        setActiveView(sanitized);
+        const allowed = getAllowedViewsForUser(u);
+        setActiveView(sanitizeViewForUser(getInitialViewFromUrl(), allowed));
       }
       setCheckingAuth(false);
     });
@@ -357,7 +369,7 @@ export default function App() {
 
   const handleViewChange = useCallback(
     (view: DashboardView, filter?: string) => {
-      const safeView = sanitizeViewForRole(view, isReviewer);
+      const safeView = sanitizeViewForUser(view, allowedViews);
       setActiveView(safeView);
       setSelectedIds(new Set());
       const url = new URL(window.location.href);
@@ -369,7 +381,7 @@ export default function App() {
       }
       window.history.replaceState({}, '', url.toString());
     },
-    [isReviewer]
+    [allowedViews]
   );
 
   const handleToggleSelect = useCallback((id: string) => {
@@ -630,9 +642,9 @@ export default function App() {
       <LoginScreen
         onSuccess={(u) => {
           setUser(u);
-          const nextView = sanitizeViewForRole('overview', u.role === 'reviewer');
-          handleViewChange(nextView);
-          logAudit('Sign in', u.email, `${u.role === 'reviewer' ? 'Reviewer' : 'Secretariat'} session started`, u.email);
+          const allowed = getAllowedViewsForUser(u);
+          setActiveView(sanitizeViewForUser('overview', allowed));
+          logAudit('Sign in', u.email, `${u.isSuperAdmin ? 'Super Admin' : u.role === 'reviewer' ? 'Reviewer' : 'Faculty'} session started`, u.email);
         }}
       />
     );
@@ -655,6 +667,8 @@ export default function App() {
         activeView={activeView}
         onSelectView={(view) => handleViewChange(view)}
         isReviewer={isReviewer}
+        isSuperAdmin={isSuperAdmin}
+        allowedViews={allowedViews}
         userEmail={user.email}
         delegatesCount={delegates.length}
         pendingUtrCount={pendingUtrCount}
@@ -718,7 +732,7 @@ export default function App() {
           />
         )}
 
-        {activeView === 'delegates' && !isReviewer && (
+        {activeView === 'delegates' && allowedViews.includes('delegates') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <DelegatesTable
               delegates={delegates}
@@ -740,7 +754,7 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'submissions' && isReviewer && (
+        {activeView === 'submissions' && allowedViews.includes('submissions') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <ManuscriptsTable
               submissions={submissions}
@@ -761,13 +775,13 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'checkin' && !isReviewer && (
+        {activeView === 'checkin' && allowedViews.includes('checkin') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <CheckInScanner delegates={delegates} onCheckIn={handleCheckIn} />
           </div>
         )}
 
-        {activeView === 'cms' && !isReviewer && (
+        {activeView === 'cms' && allowedViews.includes('cms') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <SiteCmsEditor
               onToast={addToast}
@@ -782,7 +796,19 @@ export default function App() {
           </div>
         )}
 
-        {activeView === 'audit' && (
+        {activeView === 'faculty' && isSuperAdmin && (
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
+            <FacultyAccessPanel
+              superAdminEmail={user.email}
+              onToast={addToast}
+              onAuditRefresh={() => {
+                void fetchAuditLog().then(setAuditEntries);
+              }}
+            />
+          </div>
+        )}
+
+        {activeView === 'audit' && allowedViews.includes('audit') && (
           <AuditLogPanel
             entries={auditEntries}
             title={isReviewer ? 'Reviewer Audit Trail' : 'Activity Audit Trail'}

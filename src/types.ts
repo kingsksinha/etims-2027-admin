@@ -39,15 +39,40 @@ export interface StoredDelegate {
   checkedInAt?: string;
 }
 
+export type FacultyPermission =
+  | 'overview'
+  | 'delegates'
+  | 'submissions'
+  | 'checkin'
+  | 'cms'
+  | 'audit';
+
 export interface AdminUser {
   email: string;
   role: string;
+  name?: string;
+  isSuperAdmin?: boolean;
+  permissions?: string[];
+}
+
+export interface FacultyAccount {
+  id: string;
+  name: string;
+  email: string;
+  designation: string;
+  permissions: FacultyPermission[];
+  active: boolean;
+  createdAt: string;
+  createdBy: string;
+  lastLoginAt?: string;
+  lastLoginIp?: string;
 }
 
 export interface AuditLogEntry {
   id: string;
   timestamp: string;
   actor: string;
+  ip?: string;
   action: string;
   targetId: string;
   detail: string;

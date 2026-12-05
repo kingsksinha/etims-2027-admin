@@ -3,6 +3,7 @@ import {
   KV_AUDIT_KEY,
   KV_REVIEWER_AUDIT_KEY,
   appendKvAuditEntry,
+  getClientIp,
   getSession,
   hasKvConfig,
   listKvArray,
@@ -44,6 +45,7 @@ export default async function handler(req: any, res: any) {
             ? body.timestamp.slice(0, 64)
             : new Date().toISOString(),
         actor: session.email,
+        ip: getClientIp(req),
         action: action.slice(0, 120),
         targetId: String(body.targetId || 'SYSTEM').slice(0, 80),
         detail: String(body.detail || '').slice(0, 240),

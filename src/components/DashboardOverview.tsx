@@ -267,7 +267,8 @@ export default function DashboardOverview({
                     <div className="min-w-0">
                       <span className="font-semibold text-[#1C1917] block truncate">{entry.action}</span>
                       <span className="text-[10px] font-mono text-[#78716C] truncate block">
-                        {entry.targetId} • {entry.actor}
+                        {entry.targetId} &bull; {entry.actor}
+                        {entry.ip ? ` • IP: ${entry.ip}` : ''}
                       </span>
                     </div>
                     <span className="text-[10px] font-mono text-[#78716C] shrink-0">

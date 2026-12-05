@@ -1,25 +1,24 @@
 import crypto from 'node:crypto';
 import {
   COOKIE_NAME,
+  KV_FACULTY_KEY,
   checkLoginRateLimit,
   clearFailedLogins,
+  getClientIp,
   getSession,
   isProductionEnv,
+  listKvArray,
+  patchKvItem,
   recordFailedLogin,
   setAdminCors,
   signJwt,
+  verifyPasswordHash,
 } from './_utils.js';
 
 function safeCompare(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
   return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
-}
-
-function getClientIp(req: any): string {
-  const fwd = req.headers?.['x-forwarded-for'];
-  const first = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0] : '';
-  return (first || req.socket?.remoteAddress || 'unknown').trim();
 }
 
 function verifyAdminPassword(input: string): boolean {
@@ -103,13 +102,24 @@ export default async function handler(req: any, res: any) {
       typeof password === 'string' &&
       verifyReviewerPassword(password);
 
-    if (!isAdminMatch && !isReviewerMatch) {
+    let matchedFaculty: any = null;
+    if (!isAdminMatch && !isReviewerMatch && normalizedInputEmail && typeof password === 'string') {
+      const facultyList = await listKvArray(KV_FACULTY_KEY);
+      const found = facultyList.find(
+        (f: any) => typeof f?.email === 'string' && f.email.toLowerCase() === normalizedInputEmail
+      );
+      if (found && found.active !== false && typeof found.passwordHash === 'string' && verifyPasswordHash(password, found.passwordHash)) {
+        matchedFaculty = found;
+      }
+    }
+
+    if (!isAdminMatch && !isReviewerMatch && !matchedFaculty) {
       const reason = !expectedAdminEmail
         ? 'missing_ADMIN_EMAIL'
         : normalizedInputEmail === expectedReviewerEmail
         ? 'reviewer_credentials_mismatch'
         : normalizedInputEmail !== expectedAdminEmail
-        ? 'email_mismatch'
+        ? 'email_or_faculty_mismatch'
         : !process.env.ADMIN_PASSWORD?.trim() && !process.env.ADMIN_PASSWORD_SHA256?.trim() && isProd
         ? 'missing_ADMIN_PASSWORD'
         : 'password_mismatch';
@@ -120,16 +130,58 @@ export default async function handler(req: any, res: any) {
     }
 
     await clearFailedLogins(ip);
-    const matchedRole = isReviewerMatch ? 'reviewer' : 'admin';
-    const matchedEmail = isReviewerMatch ? expectedReviewerEmail : expectedAdminEmail;
-    const token = signJwt({ email: matchedEmail, role: matchedRole });
+
+    let matchedRole = 'admin';
+    let matchedEmail = expectedAdminEmail;
+    let isSuperAdmin = false;
+    let permissions: string[] = [];
+    let displayName: string | undefined;
+
+    if (isAdminMatch) {
+      matchedRole = 'admin';
+      matchedEmail = expectedAdminEmail;
+      isSuperAdmin = true;
+      permissions = ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'audit', 'faculty'];
+      displayName = 'Super Admin';
+    } else if (isReviewerMatch) {
+      matchedRole = 'reviewer';
+      matchedEmail = expectedReviewerEmail;
+      isSuperAdmin = false;
+      permissions = ['overview', 'submissions', 'audit'];
+      displayName = 'TPC Reviewer';
+    } else if (matchedFaculty) {
+      const perms = Array.isArray(matchedFaculty.permissions) ? matchedFaculty.permissions : ['overview'];
+      permissions = perms.filter((p: string) => p !== 'faculty');
+      const hasAdminCap =
+        permissions.includes('delegates') ||
+        permissions.includes('checkin') ||
+        permissions.includes('cms');
+      matchedRole = hasAdminCap ? 'admin' : 'reviewer';
+      matchedEmail = matchedFaculty.email;
+      isSuperAdmin = false;
+      displayName = matchedFaculty.name;
+
+      await patchKvItem(KV_FACULTY_KEY, 'id', matchedFaculty.id, {
+        lastLoginAt: new Date().toISOString(),
+        lastLoginIp: ip,
+      }).catch(() => {});
+    }
+
+    const sessionUser = {
+      email: matchedEmail,
+      role: matchedRole,
+      name: displayName,
+      isSuperAdmin,
+      permissions,
+    };
+    const token = signJwt(sessionUser);
     res.setHeader(
       'Set-Cookie',
       `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=28800; SameSite=Strict${isProd ? '; Secure' : ''}`
     );
     res.status(200).json({
       success: true,
-      user: { email: matchedEmail, role: matchedRole },
+      user: sessionUser,
     });
     return;
   }

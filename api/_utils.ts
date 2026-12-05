@@ -6,6 +6,45 @@ export const KV_SUBMISSIONS_KEY = 'etims2027:submissions';
 export const KV_AUDIT_KEY = 'etims2027:audit_log';
 export const KV_REVIEWER_AUDIT_KEY = 'etims2027:reviewer_audit_log';
 export const KV_SITE_CONFIG_KEY = 'etims2027:site_config';
+export const KV_FACULTY_KEY = 'etims2027:faculty_users';
+
+export type FacultyPermission = 'overview' | 'delegates' | 'submissions' | 'checkin' | 'cms' | 'audit';
+
+export interface SessionPayload {
+  email: string;
+  role: string;
+  name?: string;
+  isSuperAdmin?: boolean;
+  permissions?: string[];
+  exp?: number;
+}
+
+export function getClientIp(req: any): string {
+  const fwd = req.headers?.['x-forwarded-for'];
+  const first = Array.isArray(fwd) ? fwd[0] : typeof fwd === 'string' ? fwd.split(',')[0] : '';
+  const realIp = typeof req.headers?.['x-real-ip'] === 'string' ? req.headers['x-real-ip'] : '';
+  return (first || realIp || req.socket?.remoteAddress || 'unknown').trim();
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPasswordHash(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  try {
+    const derived = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  } catch {
+    return false;
+  }
+}
 
 export function isProductionEnv(): boolean {
   return process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
@@ -34,7 +73,10 @@ function base64UrlDecode(input: string): string {
   return Buffer.from(b64, 'base64').toString('utf8');
 }
 
-export function signJwt(payload: { email: string; role: string }, ttlSeconds = 60 * 60 * 8): string {
+export function signJwt(
+  payload: Omit<SessionPayload, 'exp'>,
+  ttlSeconds = 60 * 60 * 8
+): string {
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const now = Math.floor(Date.now() / 1000);
   const body = base64UrlEncode(JSON.stringify({ ...payload, iat: now, exp: now + ttlSeconds }));
@@ -48,7 +90,7 @@ export function signJwt(payload: { email: string; role: string }, ttlSeconds = 6
   return `${header}.${body}.${sig}`;
 }
 
-export function verifyJwt(token: string): { email: string; role: string; exp: number } | null {
+export function verifyJwt(token: string): SessionPayload | null {
   try {
     const parts = token.split('.');
     if (parts.length !== 3) return null;
@@ -75,7 +117,7 @@ export function verifyJwt(token: string): { email: string; role: string; exp: nu
   }
 }
 
-export function getSession(req: any): { email: string; role: string } | null {
+export function getSession(req: any): SessionPayload | null {
   const cookieHeader = String(req.headers?.cookie || '');
   const match = cookieHeader.match(new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]+)`));
   const cookieToken = match ? decodeURIComponent(match[1]) : '';
@@ -100,7 +142,7 @@ export function setAdminCors(req: any, res: any): void {
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,POST,DELETE');
+  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,POST,PUT,DELETE');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 }
 

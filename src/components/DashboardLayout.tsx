@@ -13,16 +13,26 @@ import {
   ExternalLink,
   LogOut,
   ShieldCheck,
+  UserCog,
 } from 'lucide-react';
 import KvUsageBadge from './KvUsageBadge';
 import type { SessionUsageStats } from '../utils/apiGuard';
 
-export type DashboardView = 'overview' | 'delegates' | 'submissions' | 'checkin' | 'cms' | 'audit';
+export type DashboardView =
+  | 'overview'
+  | 'delegates'
+  | 'submissions'
+  | 'checkin'
+  | 'cms'
+  | 'faculty'
+  | 'audit';
 
 interface DashboardLayoutProps {
   activeView: DashboardView;
   onSelectView: (view: DashboardView) => void;
   isReviewer: boolean;
+  isSuperAdmin: boolean;
+  allowedViews: DashboardView[];
   userEmail: string;
   delegatesCount: number;
   pendingUtrCount: number;
@@ -59,6 +69,10 @@ const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
     title: 'Website CMS',
     subtitle: 'Publish live updates to the public ETIMS 2027 conference portal',
   },
+  faculty: {
+    title: 'Faculty Access',
+    subtitle: 'Super Admin control for delegating faculty portal permissions',
+  },
   audit: {
     title: 'Activity Audit Log',
     subtitle: 'Immutable cloud-synced trail of secretariat and reviewer actions',
@@ -69,6 +83,8 @@ export default function DashboardLayout({
   activeView,
   onSelectView,
   isReviewer,
+  isSuperAdmin,
+  allowedViews,
   userEmail,
   delegatesCount,
   pendingUtrCount,
@@ -85,7 +101,7 @@ export default function DashboardLayout({
 }: DashboardLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems: Array<{
+  const allNavItems: Array<{
     id: DashboardView;
     label: string;
     icon: typeof LayoutDashboard;
@@ -93,35 +109,35 @@ export default function DashboardLayout({
     badgeTone?: 'amber' | 'neutral';
   }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    ...(!isReviewer
-      ? [
-          {
-            id: 'delegates' as const,
-            label: 'Delegates & Finance',
-            icon: Users,
-            badge: pendingUtrCount > 0 ? `${pendingUtrCount} pending` : delegatesCount,
-            badgeTone: (pendingUtrCount > 0 ? 'amber' : 'neutral') as 'amber' | 'neutral',
-          },
-          {
-            id: 'checkin' as const,
-            label: 'QR Check-In Desk',
-            icon: QrCode,
-          },
-          {
-            id: 'cms' as const,
-            label: 'Website CMS',
-            icon: Globe,
-          },
-        ]
-      : [
-          {
-            id: 'submissions' as const,
-            label: 'Manuscripts',
-            icon: FileText,
-            badge: submissionsCount,
-            badgeTone: 'neutral' as const,
-          },
-        ]),
+    {
+      id: 'delegates',
+      label: 'Delegates & Finance',
+      icon: Users,
+      badge: pendingUtrCount > 0 ? `${pendingUtrCount} pending` : delegatesCount,
+      badgeTone: pendingUtrCount > 0 ? 'amber' : 'neutral',
+    },
+    {
+      id: 'submissions',
+      label: 'Manuscripts',
+      icon: FileText,
+      badge: submissionsCount,
+      badgeTone: 'neutral',
+    },
+    {
+      id: 'checkin',
+      label: 'QR Check-In Desk',
+      icon: QrCode,
+    },
+    {
+      id: 'cms',
+      label: 'Website CMS',
+      icon: Globe,
+    },
+    {
+      id: 'faculty',
+      label: 'Faculty Access',
+      icon: UserCog,
+    },
     {
       id: 'audit',
       label: 'Activity Audit Log',
@@ -130,6 +146,11 @@ export default function DashboardLayout({
       badgeTone: 'neutral',
     },
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (item.id === 'faculty') return isSuperAdmin;
+    return allowedViews.includes(item.id);
+  });
 
   const handleNavClick = (view: DashboardView) => {
     onSelectView(view);
@@ -151,7 +172,7 @@ export default function DashboardLayout({
               ETIMS 2027
             </span>
             <span className="inline-flex items-center rounded-md bg-[#BF982E]/20 border border-[#BF982E]/40 px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#F3D993] mt-0.5">
-              {isReviewer ? 'TPC Reviewer' : 'Secretariat Admin'}
+              {isSuperAdmin ? 'Super Admin' : isReviewer ? 'TPC Reviewer' : 'Faculty Access'}
             </span>
           </div>
         </div>
