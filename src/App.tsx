@@ -1,31 +1,23 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
-  ShieldCheck,
-  FileSpreadsheet,
-  FileText,
-  Users,
-  IndianRupee,
-  Clock,
-  LogOut,
   BellRing,
   Mail,
   X,
-  RefreshCw,
   Loader2,
   AlertTriangle,
 } from 'lucide-react';
 import LoginScreen from './components/LoginScreen';
+import DashboardLayout, { type DashboardView } from './components/DashboardLayout';
+import DashboardOverview from './components/DashboardOverview';
 import DelegatesTable, { buildDelegateEmailHref } from './components/DelegatesTable';
 import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
 import SiteCmsEditor from './components/SiteCmsEditor';
 import AuditLogPanel from './components/AuditLogPanel';
 import DetailDrawer from './components/DetailDrawer';
-import RevenueAnalytics from './components/RevenueAnalytics';
 import SessionTimeoutGuard from './components/SessionTimeoutGuard';
-import KvUsageBadge from './components/KvUsageBadge';
 import { useToast } from './context/ToastContext';
-import { getSessionUsageStats, onServiceUnavailable, type SessionUsageStats } from './utils/apiGuard';
+import { guardedFetch, getSessionUsageStats, onServiceUnavailable, type SessionUsageStats } from './utils/apiGuard';
 import { detectDuplicateUtrs, normalizeUtr } from './utils/utrDedup';
 import { RESEARCH_TRACKS } from './utils/constants';
 import { downloadCsv } from './utils/csvExport';
@@ -106,11 +98,34 @@ const DELEGATE_CSV_HEADERS = [
   'Registered At',
 ];
 
+const VALID_VIEWS: DashboardView[] = ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'audit'];
+
+function getInitialViewFromUrl(): DashboardView {
+  try {
+    const raw = new URLSearchParams(window.location.search).get('view') as DashboardView | null;
+    return raw && VALID_VIEWS.includes(raw) ? raw : 'overview';
+  } catch {
+    return 'overview';
+  }
+}
+
+function sanitizeViewForRole(view: DashboardView, isReviewer: boolean): DashboardView {
+  if (isReviewer && (view === 'delegates' || view === 'checkin' || view === 'cms')) {
+    return 'overview';
+  }
+  if (!isReviewer && view === 'submissions') {
+    return 'overview';
+  }
+  return view;
+}
+
 export default function App() {
   const { addToast } = useToast();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [activeTab, setActiveTab] = useState<'delegates' | 'submissions' | 'checkin' | 'cms'>('delegates');
+  const [activeView, setActiveView] = useState<DashboardView>(() => getInitialViewFromUrl());
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [cmsUpdatedAt, setCmsUpdatedAt] = useState<string | null>(null);
 
   const [delegates, setDelegates] = useState<StoredDelegate[]>([]);
   const [submissions, setSubmissions] = useState<StoredSubmission[]>([]);
@@ -170,6 +185,7 @@ export default function App() {
         setDelegates([]);
         setSubmissions(subRes.submissions);
         setAuditEntries(auditRes);
+        setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
         setUsageStats(getSessionUsageStats());
         return {
           ok: true,
@@ -178,14 +194,17 @@ export default function App() {
         };
       }
 
-      const [delRes, auditRes] = await Promise.all([
+      const [delRes, auditRes, cmsRes] = await Promise.all([
         fetchCloudDelegates(),
         fetchAuditLog(),
+        guardedFetch('/api/site-config').then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
       setCloudSynced(delRes.cloudSynced);
       setDelegates(delRes.delegates);
       setSubmissions([]);
       setAuditEntries(auditRes);
+      setCmsUpdatedAt(cmsRes?.config?.updatedAt || null);
+      setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
       setUsageStats(getSessionUsageStats());
       return {
         ok: true,
@@ -203,8 +222,9 @@ export default function App() {
   useEffect(() => {
     checkSession().then((u) => {
       setUser(u);
-      if (u?.role === 'reviewer') {
-        setActiveTab('submissions');
+      if (u) {
+        const sanitized = sanitizeViewForRole(getInitialViewFromUrl(), u.role === 'reviewer');
+        setActiveView(sanitized);
       }
       setCheckingAuth(false);
     });
@@ -335,13 +355,22 @@ export default function App() {
     }
   };
 
-  const handleTabChange = (tab: 'delegates' | 'submissions' | 'checkin' | 'cms') => {
-    setActiveTab(tab);
-    setSelectedIds(new Set());
-    const url = new URL(window.location.href);
-    url.searchParams.delete('filter');
-    window.history.replaceState({}, '', url.toString());
-  };
+  const handleViewChange = useCallback(
+    (view: DashboardView, filter?: string) => {
+      const safeView = sanitizeViewForRole(view, isReviewer);
+      setActiveView(safeView);
+      setSelectedIds(new Set());
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', safeView);
+      if (filter) {
+        url.searchParams.set('filter', filter);
+      } else {
+        url.searchParams.delete('filter');
+      }
+      window.history.replaceState({}, '', url.toString());
+    },
+    [isReviewer]
+  );
 
   const handleToggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -473,12 +502,12 @@ export default function App() {
   };
 
   const handleExportSelectedCsv = () => {
-    if (activeTab === 'submissions') {
+    if (activeView === 'submissions') {
       const chosen = submissions.filter((s) => selectedIds.has(s.trackingId));
       downloadCsv('ETIMS2027_Selected_Manuscripts.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(chosen));
       addToast(`Exported ${chosen.length} selected manuscripts`, 'info');
       logAudit(`Exported Selected Manuscripts CSV (${chosen.length} rows)`, 'CSV', 'Selected rows');
-    } else if (activeTab === 'delegates') {
+    } else if (activeView === 'delegates') {
       const chosen = delegates.filter((d) => selectedIds.has(d.delegateId));
       downloadCsv('ETIMS2027_Selected_Delegates.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(chosen));
       addToast(`Exported ${chosen.length} selected delegates`, 'info');
@@ -601,193 +630,44 @@ export default function App() {
       <LoginScreen
         onSuccess={(u) => {
           setUser(u);
-          setActiveTab(u.role === 'reviewer' ? 'submissions' : 'delegates');
+          const nextView = sanitizeViewForRole('overview', u.role === 'reviewer');
+          handleViewChange(nextView);
           logAudit('Sign in', u.email, `${u.role === 'reviewer' ? 'Reviewer' : 'Secretariat'} session started`, u.email);
         }}
       />
     );
   }
 
+  const handleExportFullCsv = () => {
+    if (isReviewer) {
+      downloadCsv('ETIMS2027_Manuscripts_Export.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(submissions));
+      logAudit(`Exported Manuscripts CSV (${submissions.length} rows)`, 'CSV', 'Full dataset');
+    } else {
+      downloadCsv('ETIMS2027_Delegates_Finance_Export.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(delegates));
+      logAudit(`Exported Finance CSV (${delegates.length} rows)`, 'CSV', 'Full dataset');
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917] py-8 sm:py-10 pb-24 px-4 sm:px-6 lg:px-8">
+    <>
       <SessionTimeoutGuard userEmail={user.email} />
-      <div className="mx-auto max-w-7xl space-y-7">
-        {/* Header */}
-        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E7E0D6] pb-6">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#7B1123]/10 border border-[#7B1123]/25 px-3 py-1 text-[11px] font-mono font-bold text-[#7B1123]">
-                <ShieldCheck className="h-3.5 w-3.5" />
-                <span>
-                  {isReviewer ? 'ETIMS 2027 • TPC Reviewer Desk' : 'ETIMS 2027 • Standalone Admin Portal'}
-                </span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E7E0D6] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#57534E]">
-                <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-                <span>{cloudSynced ? 'Upstash Cloud Connected' : 'KV Env Not Configured'}</span>
-              </span>
-              <KvUsageBadge stats={usageStats} />
-            </div>
-            <h1 className="font-heading text-2xl sm:text-3xl font-black text-[#1C1917]">
-              {isReviewer ? (
-                <>
-                  Technical Program Committee <span className="text-[#7B1123]">Manuscript Review Desk</span>
-                </>
-              ) : (
-                <>
-                  Organizing Committee <span className="text-[#7B1123]">Secretariat &amp; Finance Desk</span>
-                </>
-              )}
-            </h1>
-            <p className="mt-1 text-xs text-[#57534E]">
-              Signed in as <strong className="text-[#1C1917]">{user.email}</strong>
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleManualRefresh}
-              disabled={syncing}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#1C1917] cursor-pointer shadow-xs"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin' : ''}`} />
-              <span>{syncing ? 'Syncing...' : 'Refresh Cloud'}</span>
-            </button>
-            {isReviewer ? (
-              <button
-                type="button"
-                onClick={() => {
-                  downloadCsv('ETIMS2027_Manuscripts_Export.csv', MANUSCRIPT_CSV_HEADERS, buildManuscriptCsvRows(submissions));
-                  logAudit(`Exported Manuscripts CSV (${submissions.length} rows)`, 'CSV', 'Full dataset');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3.5 py-2 text-xs font-bold text-white cursor-pointer shadow-sm"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5 text-[#F3D993]" />
-                <span>Manuscripts CSV</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  downloadCsv('ETIMS2027_Delegates_Finance_Export.csv', DELEGATE_CSV_HEADERS, buildDelegateCsvRows(delegates));
-                  logAudit(`Exported Finance CSV (${delegates.length} rows)`, 'CSV', 'Full dataset');
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123] bg-white hover:bg-[#7B1123] hover:text-white px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer transition-colors"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span>Finance CSV</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-red-300 hover:text-red-700 px-3.5 py-2 text-xs font-bold text-[#57534E] cursor-pointer"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
-        </header>
-
-        {/* KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {isReviewer ? (
-            <>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-[#7B1123] mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Manuscripts</span>
-                  <FileText className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-[#1C1917] block">
-                  {submissions.length}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-[#7B1123] mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Submitted</span>
-                  <Clock className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-[#1C1917] block">
-                  {submissions.filter((s) => (s.reviewStatus || 'Submitted') === 'Submitted').length}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-amber-700 mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Under Review</span>
-                  <Clock className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-amber-700 block">
-                  {submissions.filter((s) => s.reviewStatus === 'Under Review').length}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-emerald-700 mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Accepted</span>
-                  <FileText className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-emerald-700 block">
-                  {submissions.filter((s) => s.reviewStatus === 'Accepted').length}
-                </span>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-[#BF982E] mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Delegates</span>
-                  <Users className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-[#1C1917] block">
-                  {delegates.length}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-emerald-700 mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Verified UTRs</span>
-                  <ShieldCheck className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-emerald-700 block">
-                  {delegates.length - pendingUtrCount}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-emerald-700 mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Est. Collection</span>
-                  <IndianRupee className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-emerald-700 block">
-                  ₹ {totalRevenue.toLocaleString('en-IN')}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-                <div className="flex items-center justify-between text-amber-700 mb-2">
-                  <span className="text-[11px] font-mono font-bold uppercase">Pending UTR Checks</span>
-                  <Clock className="h-4 w-4" />
-                </div>
-                <span className="font-heading text-3xl font-black text-amber-700 block">
-                  {pendingUtrCount}
-                </span>
-              </div>
-            </>
-          )}
-        </div>
-
-        {/* Revenue Analytics Mini-Dashboard (Admin/Finance only) */}
-        {!isReviewer && (
-          <RevenueAnalytics
-            delegates={delegates}
-            submissions={submissions}
-            auditEntries={auditEntries}
-          />
-        )}
-
-        {/* Collapsible Activity Audit Log (Separate KV stream per role) */}
-        <AuditLogPanel
-          entries={auditEntries}
-          title={isReviewer ? 'Reviewer Audit Trail' : 'Activity Audit Trail'}
-        />
-
+      <DashboardLayout
+        activeView={activeView}
+        onSelectView={(view) => handleViewChange(view)}
+        isReviewer={isReviewer}
+        userEmail={user.email}
+        delegatesCount={delegates.length}
+        pendingUtrCount={pendingUtrCount}
+        submissionsCount={submissions.length}
+        auditCount={auditEntries.length}
+        cloudSynced={cloudSynced}
+        usageStats={usageStats}
+        syncing={syncing}
+        lastSyncedAt={lastSyncedAt}
+        onRefresh={handleManualRefresh}
+        onExportCsv={handleExportFullCsv}
+        onLogout={handleLogout}
+      >
         {/* UTR Verification Notification Toast */}
         {verifiedBanner && (
           <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -822,84 +702,24 @@ export default function App() {
           </div>
         )}
 
-        {/* Track Breakdown Strip (Reviewer only) */}
-        {isReviewer && (
-          <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs space-y-3">
-            <h2 className="font-heading text-base font-bold text-[#1C1917]">
-              Track-Wise Submission Distribution (T1–T8)
-            </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5">
-              {trackBreakdown.map((tb) => (
-                <div key={tb.code} className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-center">
-                  <span className="text-[10px] font-mono font-bold text-[#7B1123] block">{tb.code}</span>
-                  <span className="font-heading text-xl font-black text-[#1C1917] block my-0.5">{tb.count}</span>
-                  <span className="text-[10px] text-[#57534E] line-clamp-1" title={tb.title}>
-                    {tb.title}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+        {/* Active View Content */}
+        {activeView === 'overview' && (
+          <DashboardOverview
+            isReviewer={isReviewer}
+            delegates={delegates}
+            submissions={submissions}
+            auditEntries={auditEntries}
+            pendingUtrCount={pendingUtrCount}
+            totalRevenue={totalRevenue}
+            duplicateUtrCount={duplicateUtrMap.size}
+            trackBreakdown={trackBreakdown}
+            cmsUpdatedAt={cmsUpdatedAt}
+            onNavigate={(view, filter) => handleViewChange(view, filter)}
+          />
         )}
 
-        {/* Workspace Switcher & Table */}
-        <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
-          <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E0D6] bg-[#FAF8F5] px-5 py-3.5">
-            {!isReviewer && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('delegates')}
-                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                  activeTab === 'delegates'
-                    ? 'bg-[#7B1123] text-white shadow-xs'
-                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-                }`}
-              >
-                Delegates &amp; Finance ({delegates.length})
-              </button>
-            )}
-            {isReviewer && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('submissions')}
-                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                  activeTab === 'submissions'
-                    ? 'bg-[#7B1123] text-white shadow-xs'
-                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-                }`}
-              >
-                Manuscripts ({submissions.length})
-              </button>
-            )}
-            {!isReviewer && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('checkin')}
-                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                  activeTab === 'checkin'
-                    ? 'bg-[#7B1123] text-white shadow-xs'
-                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-                }`}
-              >
-                Event-Day QR Check-In
-              </button>
-            )}
-            {!isReviewer && (
-              <button
-                type="button"
-                onClick={() => handleTabChange('cms')}
-                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
-                  activeTab === 'cms'
-                    ? 'bg-[#7B1123] text-white shadow-xs'
-                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
-                }`}
-              >
-                Website CMS
-              </button>
-            )}
-          </div>
-
-          {activeTab === 'delegates' && (
+        {activeView === 'delegates' && !isReviewer && (
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <DelegatesTable
               delegates={delegates}
               duplicateUtrMap={duplicateUtrMap}
@@ -917,8 +737,11 @@ export default function App() {
                 })
               }
             />
-          )}
-          {activeTab === 'submissions' && (
+          </div>
+        )}
+
+        {activeView === 'submissions' && isReviewer && (
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <ManuscriptsTable
               submissions={submissions}
               selectedIds={selectedIds}
@@ -935,24 +758,42 @@ export default function App() {
                 })
               }
             />
-          )}
-          {activeTab === 'checkin' && (
+          </div>
+        )}
+
+        {activeView === 'checkin' && !isReviewer && (
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <CheckInScanner delegates={delegates} onCheckIn={handleCheckIn} />
-          )}
-          {activeTab === 'cms' && (
+          </div>
+        )}
+
+        {activeView === 'cms' && !isReviewer && (
+          <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
             <SiteCmsEditor
               onToast={addToast}
               onAuditRefresh={() => {
                 void fetchAuditLog().then(setAuditEntries);
+                void guardedFetch('/api/site-config')
+                  .then((r) => (r.ok ? r.json() : null))
+                  .then((d) => setCmsUpdatedAt(d?.config?.updatedAt || null))
+                  .catch(() => {});
               }}
             />
-          )}
-        </div>
-      </div>
+          </div>
+        )}
+
+        {activeView === 'audit' && (
+          <AuditLogPanel
+            entries={auditEntries}
+            title={isReviewer ? 'Reviewer Audit Trail' : 'Activity Audit Trail'}
+            defaultExpanded
+          />
+        )}
+      </DashboardLayout>
 
       {/* Fixed Bottom Bulk Action Bar */}
-      {selectedIds.size > 0 && activeTab !== 'checkin' && activeTab !== 'cms' && (
-        <div className="fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none sm:px-4">
+      {selectedIds.size > 0 && (activeView === 'delegates' || activeView === 'submissions') && (
+        <div className="fixed bottom-0 inset-x-0 lg:pl-60 z-40 flex justify-center pointer-events-none sm:px-4">
           <div
             role="region"
             aria-label="Bulk actions"
@@ -971,7 +812,7 @@ export default function App() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {activeTab === 'submissions' && (
+              {activeView === 'submissions' && (
                 <>
                   <button
                     type="button"
@@ -991,7 +832,7 @@ export default function App() {
                   </button>
                 </>
               )}
-              {activeTab === 'delegates' && (
+              {activeView === 'delegates' && (
                 <button
                   type="button"
                   disabled={bulkProcessing}
@@ -1014,9 +855,9 @@ export default function App() {
                 disabled={bulkProcessing}
                 onClick={() =>
                   setDeleteConfirm({
-                    type: activeTab === 'submissions' ? 'submission' : 'delegate',
+                    type: activeView === 'submissions' ? 'submission' : 'delegate',
                     ids: Array.from(selectedIds),
-                    label: `${selectedIds.size} selected ${activeTab === 'submissions' ? 'manuscript(s)' : 'delegate(s)'}`,
+                    label: `${selectedIds.size} selected ${activeView === 'submissions' ? 'manuscript(s)' : 'delegate(s)'}`,
                   })
                 }
                 className="rounded-xl bg-red-600 hover:bg-red-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
@@ -1128,6 +969,6 @@ export default function App() {
         onToggleUtr={handleToggleUtr}
         onDelete={(type, id, label) => setDeleteConfirm({ type, ids: [id], label })}
       />
-    </div>
+    </>
   );
 }

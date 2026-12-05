@@ -10,6 +10,7 @@ import {
   Loader2,
   CheckCircle2,
   AlertCircle,
+  ExternalLink,
 } from 'lucide-react';
 import { guardedFetch } from '../utils/apiGuard';
 
@@ -155,6 +156,7 @@ interface SiteCmsEditorProps {
 
 export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditorProps) {
   const [config, setConfig] = useState<SiteConfigData>(DEFAULT_SITE_CONFIG);
+  const [activeSection, setActiveSection] = useState<'banner' | 'hero' | 'dates' | 'fees'>('banner');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -272,6 +274,15 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <a
+            href="https://etims--2027.vercel.app"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BF982E]/50 bg-[#FAF8F5] hover:border-[#7B1123] px-3.5 py-2.5 text-xs font-bold text-[#7B1123] transition-colors"
+          >
+            <span>Preview Live Site</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
           <button
             type="button"
             disabled={resetting || saving}
@@ -293,6 +304,34 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
         </div>
       </div>
 
+      {/* Horizontal Section Pills */}
+      <div className="flex flex-wrap items-center gap-2">
+        {[
+          { id: 'banner' as const, label: 'Banner & Demo Mode', icon: Megaphone },
+          { id: 'hero' as const, label: 'Hero & Contact', icon: Sparkles },
+          { id: 'dates' as const, label: 'Important Dates', icon: Calendar },
+          { id: 'fees' as const, label: 'Fees & Deadlines', icon: CreditCard },
+        ].map((sec) => {
+          const Icon = sec.icon;
+          const active = activeSection === sec.id;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => setActiveSection(sec.id)}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold transition-all cursor-pointer border ${
+                active
+                  ? 'bg-[#7B1123] text-white border-[#7B1123] shadow-xs'
+                  : 'bg-[#FAF8F5] text-[#57534E] border-[#E7E0D6] hover:border-[#7B1123]/50'
+              }`}
+            >
+              <Icon className={`h-3.5 w-3.5 ${active ? 'text-[#F3D993]' : 'text-[#7B1123]'}`} />
+              <span>{sec.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {loadError && (
         <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700">
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -301,7 +340,7 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
       )}
 
       {/* 1. Announcement Banner & Demo Toggles */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      {activeSection === 'banner' && (
         <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
@@ -346,8 +385,10 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
             </label>
           </div>
         </div>
+      )}
 
-        {/* 2. Hero & Contact Info */}
+      {/* 2. Hero & Contact Info */}
+      {activeSection === 'hero' && (
         <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
           <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
             <Sparkles className="h-4 w-4 text-[#BF982E]" />
@@ -411,10 +452,11 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
             />
           </div>
         </div>
-      </div>
+      )}
 
       {/* 3. Important Dates Timeline */}
-      <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+      {activeSection === 'dates' && (
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
         <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
           <Calendar className="h-4 w-4 text-[#7B1123]" />
           <span>Important Dates &amp; Milestones</span>
@@ -468,9 +510,11 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
           ))}
         </div>
       </div>
+      )}
 
       {/* 4. Registration Fees & Deadlines */}
-      <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+      {activeSection === 'fees' && (
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
             <CreditCard className="h-4 w-4 text-[#7B1123]" />
@@ -553,6 +597,7 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
           ))}
         </div>
       </div>
+      )}
     </div>
   );
 }

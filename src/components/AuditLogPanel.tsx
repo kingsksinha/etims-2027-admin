@@ -5,6 +5,7 @@ import type { AuditLogEntry } from '../types';
 interface AuditLogPanelProps {
   entries: AuditLogEntry[];
   title?: string;
+  defaultExpanded?: boolean;
 }
 
 function formatRelativeTime(iso: string): string {
@@ -37,8 +38,12 @@ function getBorderColorClass(action: string): string {
   return 'border-l-[#BF982E]';
 }
 
-export default function AuditLogPanel({ entries, title = 'Activity Audit Trail' }: AuditLogPanelProps) {
-  const [expanded, setExpanded] = useState(false);
+export default function AuditLogPanel({
+  entries,
+  title = 'Activity Audit Trail',
+  defaultExpanded = false,
+}: AuditLogPanelProps) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
   return (
     <div className="rounded-2xl border border-[#E7E0D6] bg-white shadow-xs overflow-hidden">

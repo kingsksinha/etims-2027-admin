@@ -1,0 +1,338 @@
+import { useState, type ReactNode } from 'react';
+import {
+  LayoutDashboard,
+  Users,
+  FileText,
+  QrCode,
+  Globe,
+  History,
+  Menu,
+  X,
+  RefreshCw,
+  FileSpreadsheet,
+  ExternalLink,
+  LogOut,
+  ShieldCheck,
+} from 'lucide-react';
+import KvUsageBadge from './KvUsageBadge';
+import type { SessionUsageStats } from '../utils/apiGuard';
+
+export type DashboardView = 'overview' | 'delegates' | 'submissions' | 'checkin' | 'cms' | 'audit';
+
+interface DashboardLayoutProps {
+  activeView: DashboardView;
+  onSelectView: (view: DashboardView) => void;
+  isReviewer: boolean;
+  userEmail: string;
+  delegatesCount: number;
+  pendingUtrCount: number;
+  submissionsCount: number;
+  auditCount: number;
+  cloudSynced: boolean;
+  usageStats: SessionUsageStats;
+  syncing: boolean;
+  lastSyncedAt: string | null;
+  onRefresh: () => void;
+  onExportCsv: () => void;
+  onLogout: () => void;
+  children: ReactNode;
+}
+
+const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
+  overview: {
+    title: 'Overview',
+    subtitle: 'Live conference metrics, action items, and recent activity',
+  },
+  delegates: {
+    title: 'Delegates & Finance',
+    subtitle: 'Manage registrations, Email OTP verification, and UTR approvals',
+  },
+  submissions: {
+    title: 'Manuscripts',
+    subtitle: 'Inspect abstracts, review files, and update TPC review stages',
+  },
+  checkin: {
+    title: 'QR Check-In Desk',
+    subtitle: 'Event-day camera QR scanner, image decoder, and Day 1 / Day 2 passes',
+  },
+  cms: {
+    title: 'Website CMS',
+    subtitle: 'Publish live updates to the public ETIMS 2027 conference portal',
+  },
+  audit: {
+    title: 'Activity Audit Log',
+    subtitle: 'Immutable cloud-synced trail of secretariat and reviewer actions',
+  },
+};
+
+export default function DashboardLayout({
+  activeView,
+  onSelectView,
+  isReviewer,
+  userEmail,
+  delegatesCount,
+  pendingUtrCount,
+  submissionsCount,
+  auditCount,
+  cloudSynced,
+  usageStats,
+  syncing,
+  lastSyncedAt,
+  onRefresh,
+  onExportCsv,
+  onLogout,
+  children,
+}: DashboardLayoutProps) {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const navItems: Array<{
+    id: DashboardView;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number | string;
+    badgeTone?: 'amber' | 'neutral';
+  }> = [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    ...(!isReviewer
+      ? [
+          {
+            id: 'delegates' as const,
+            label: 'Delegates & Finance',
+            icon: Users,
+            badge: pendingUtrCount > 0 ? `${pendingUtrCount} pending` : delegatesCount,
+            badgeTone: (pendingUtrCount > 0 ? 'amber' : 'neutral') as 'amber' | 'neutral',
+          },
+          {
+            id: 'checkin' as const,
+            label: 'QR Check-In Desk',
+            icon: QrCode,
+          },
+          {
+            id: 'cms' as const,
+            label: 'Website CMS',
+            icon: Globe,
+          },
+        ]
+      : [
+          {
+            id: 'submissions' as const,
+            label: 'Manuscripts',
+            icon: FileText,
+            badge: submissionsCount,
+            badgeTone: 'neutral' as const,
+          },
+        ]),
+    {
+      id: 'audit',
+      label: 'Activity Audit Log',
+      icon: History,
+      badge: auditCount,
+      badgeTone: 'neutral',
+    },
+  ];
+
+  const handleNavClick = (view: DashboardView) => {
+    onSelectView(view);
+    setMobileOpen(false);
+  };
+
+  const currentMeta = VIEW_META[activeView] || VIEW_META.overview;
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col bg-[#5C1324] text-white select-none">
+      {/* Crest & Role Header */}
+      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7B1123] border border-[#BF982E]/50 text-[#F3D993] shadow-xs">
+            <ShieldCheck className="h-5 w-5" />
+          </div>
+          <div className="min-w-0">
+            <span className="font-heading text-sm font-black tracking-tight text-white block leading-tight">
+              ETIMS 2027
+            </span>
+            <span className="inline-flex items-center rounded-md bg-[#BF982E]/20 border border-[#BF982E]/40 px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#F3D993] mt-0.5">
+              {isReviewer ? 'TPC Reviewer' : 'Secretariat Admin'}
+            </span>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+          aria-label="Close navigation menu"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Navigation Links */}
+      <nav aria-label="Admin sections" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
+        <span className="px-3 pb-1.5 block text-[10px] font-mono font-bold uppercase tracking-wider text-[#F3D993]/70">
+          Workspace
+        </span>
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          const isActive = activeView === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => handleNavClick(item.id)}
+              className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer ${
+                isActive
+                  ? 'bg-white text-[#7B1123] shadow-sm'
+                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+              }`}
+            >
+              <span className="flex items-center gap-2.5 min-w-0">
+                <Icon
+                  className={`h-4 w-4 shrink-0 ${
+                    isActive ? 'text-[#7B1123]' : 'text-[#F3D993]/80'
+                  }`}
+                />
+                <span className="truncate">{item.label}</span>
+              </span>
+              {item.badge !== undefined && (
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold ${
+                    item.badgeTone === 'amber'
+                      ? 'bg-amber-400 text-[#1C1917]'
+                      : isActive
+                      ? 'bg-[#7B1123]/10 text-[#7B1123]'
+                      : 'bg-white/15 text-white/90'
+                  }`}
+                >
+                  {item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Sidebar Footer: KV Pill, Email, Sign Out */}
+      <div className="border-t border-white/10 p-3.5 space-y-3 bg-[#4A0F1D]/60">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[10px] font-mono font-bold text-white/90">
+            <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+            <span>{cloudSynced ? 'KV Live' : 'Local Mode'}</span>
+          </span>
+          <KvUsageBadge stats={usageStats} />
+        </div>
+
+        <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2">
+          <span className="block text-[9px] font-mono uppercase tracking-wider text-white/60">
+            Signed in as
+          </span>
+          <span className="block text-[11px] font-semibold text-white truncate" title={userEmail}>
+            {userEmail}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={onLogout}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 hover:bg-red-600 hover:border-red-500 px-3 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917] flex">
+      {/* Desktop Fixed Sidebar (240px) */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 z-30 w-60 border-r border-[#4A0F1D]">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Slide-Over Drawer (<1024px) */}
+      <div
+        className={`lg:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
+          mobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
+        }`}
+        aria-hidden={!mobileOpen}
+      >
+        <div
+          className="fixed inset-0 bg-[#1C1917]/50 backdrop-blur-xs"
+          onClick={() => setMobileOpen(false)}
+        />
+        <aside
+          className={`fixed inset-y-0 left-0 z-50 w-64 shadow-2xl transform transition-transform duration-200 ease-out ${
+            mobileOpen ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
+          {sidebarContent}
+        </aside>
+      </div>
+
+      {/* Main Content Area */}
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
+        {/* Sticky Topbar (64px) */}
+        <header className="sticky top-0 z-20 h-16 border-b border-[#E7E0D6] bg-white/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(true)}
+              className="lg:hidden rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-2 text-[#1C1917] hover:border-[#7B1123] cursor-pointer"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#78716C]">
+                <span>ETIMS 2027</span>
+                <span>/</span>
+                <span className="text-[#7B1123] font-bold">{currentMeta.title}</span>
+              </div>
+              <h1 className="font-heading text-base sm:text-lg font-black text-[#1C1917] truncate">
+                {currentMeta.title}
+              </h1>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {lastSyncedAt && (
+              <span className="hidden xl:inline text-[11px] font-mono text-[#78716C] mr-1">
+                Synced {lastSyncedAt}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] px-3 py-2 text-xs font-bold text-[#1C1917] cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${syncing ? 'animate-spin text-[#7B1123]' : ''}`} />
+              <span className="hidden sm:inline">{syncing ? 'Syncing...' : 'Sync Now'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={onExportCsv}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123] bg-white hover:bg-[#7B1123] hover:text-white px-3 py-2 text-xs font-bold text-[#7B1123] transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{isReviewer ? 'Manuscripts CSV' : 'Export CSV'}</span>
+            </button>
+            <a
+              href="https://etims--2027.vercel.app"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors"
+            >
+              <span className="hidden md:inline">View Live Site</span>
+              <ExternalLink className="h-3.5 w-3.5 text-[#F3D993]" />
+            </a>
+          </div>
+        </header>
+
+        {/* Active Workspace View */}
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24">
+          <div className="mx-auto max-w-7xl space-y-6">{children}</div>
+        </main>
+      </div>
+    </div>
+  );
+}
