@@ -11,6 +11,10 @@ import {
   CheckCircle2,
   AlertCircle,
   ExternalLink,
+  Layers,
+  Users,
+  MapPin,
+  FileText,
 } from 'lucide-react';
 import { guardedFetch } from '../utils/apiGuard';
 
@@ -29,6 +33,14 @@ export interface CmsFeeCategory {
   scope: string;
 }
 
+export interface CmsTrackItem {
+  id: string;
+  code: string;
+  title: string;
+  tagline: string;
+  topicsText: string;
+}
+
 export interface SiteConfigData {
   announcementEnabled: boolean;
   announcementText: string;
@@ -43,8 +55,27 @@ export interface SiteConfigData {
   earlyDeadline: string;
   finalDeadline: string;
   inclusions: string;
+  upiId: string;
+  bankAccountName: string;
+  bankBranch: string;
+  bankIfsc: string;
   timeline: CmsTimelineItem[];
   categories: CmsFeeCategory[];
+  tracks: CmsTrackItem[];
+  convenorName: string;
+  convenorTitle: string;
+  chiefPatronName: string;
+  chiefPatronDesignation: string;
+  patronName: string;
+  patronDesignation: string;
+  coPatronName: string;
+  coPatronDesignation: string;
+  hostName: string;
+  hostLocation: string;
+  hostFullAddress: string;
+  hostDescription: string;
+  submissionNote: string;
+  plagiarismLimit: string;
   updatedAt?: string;
   updatedBy?: string;
 }
@@ -66,6 +97,84 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
   finalDeadline: '10 July 2027',
   inclusions:
     'Fees include conference participation, materials, refreshments/meals and applicable certificate. Publication charges, if any, will be notified separately.',
+  upiId: 'etims2027@nsitbihta.sbi',
+  bankAccountName: 'NSIT ETIMS 2027 Conference',
+  bankBranch: 'SBI, Bihta Campus, Patna',
+  bankIfsc: 'SBIN0006378',
+  tracks: [
+    {
+      id: 'track-1',
+      code: 'T1',
+      title: 'Computer Science and Artificial Intelligence',
+      tagline: 'AI, machine learning, data science, HPC, cybersecurity, computer vision & software engineering',
+      topicsText: 'AI & ML, Data science, Cloud & HPC, Cybersecurity & blockchain, Computer vision & NLP, Software engineering',
+    },
+    {
+      id: 'track-2',
+      code: 'T2',
+      title: 'Civil Engineering and Infrastructure',
+      tagline: 'Structural, geotechnical, transportation, environmental engineering, materials & geospatial tech',
+      topicsText: 'Structural & geotechnical, Pavements, Water resources & environment, Construction management, Geospatial tech',
+    },
+    {
+      id: 'track-3',
+      code: 'T3',
+      title: 'Electrical, Electronics & Communication Engineering',
+      tagline: 'Power systems, renewable integration, smart grids, VLSI, embedded systems, IoT & 5G/6G',
+      topicsText: 'Smart grids & power systems, VLSI & embedded systems, IoT & sensor networks, Signal processing, 5G/6G',
+    },
+    {
+      id: 'track-4',
+      code: 'T4',
+      title: 'Mechanical Engineering & Manufacturing',
+      tagline: 'Thermal & fluid systems, robotics, automation, additive manufacturing & sustainable mobility',
+      topicsText: 'Thermal & fluid engineering, Robotics & mechatronics, Additive manufacturing, Composite materials, EV & mobility',
+    },
+    {
+      id: 'track-5',
+      code: 'T5',
+      title: 'Applied Sciences & Mathematical Modelling',
+      tagline: 'Computational physics, chemical sciences, applied mathematics, optimization & nanotechnology',
+      topicsText: 'Applied mathematics & optimization, Functional materials & nanotech, Computational physics, Green chemistry',
+    },
+    {
+      id: 'track-6',
+      code: 'T6',
+      title: 'Management, Entrepreneurship & Innovation',
+      tagline: 'Digital transformation, supply chain resilience, FinTech, startup ecosystems & sustainable business',
+      topicsText: 'Digital transformation, Supply chain & operations, FinTech & analytics, Startup innovation, ESG & governance',
+    },
+    {
+      id: 'track-7',
+      code: 'T7',
+      title: 'Humanities, Social Sciences & Education',
+      tagline: 'NEP 2020 pedagogy, technology ethics, digital literacy, linguistics & socio-economic policy',
+      topicsText: 'NEP 2020 & EdTech, AI ethics & policy, Digital humanities, Rural & regional development',
+    },
+    {
+      id: 'track-8',
+      code: 'T8',
+      title: 'Clean Energy, Climate & Multidisciplinary Studies',
+      tagline: 'Solar/hydrogen systems, climate resilience, smart agriculture, healthcare tech & rural engineering',
+      topicsText: 'Solar & green hydrogen, Climate resilience, Agri-tech & IoT, Biomedical & healthcare tech',
+    },
+  ],
+  convenorName: 'Dr. Atif Hussain',
+  convenorTitle: 'Assistant Professor, Department of Civil Engineering',
+  chiefPatronName: 'Mr. M. M. Singh',
+  chiefPatronDesignation: 'Chairman, NSIT',
+  patronName: 'Mrs. Nitu Singh',
+  patronDesignation: 'Managing Director, NSIT',
+  coPatronName: 'Dr. Jyotirmayee Dalei',
+  coPatronDesignation: 'Director, NSIT',
+  hostName: 'Netaji Subhas Institute of Technology (NSIT)',
+  hostLocation: 'Amhara, Bihta, Patna, Bihar, India (~30 km from Patna)',
+  hostFullAddress: 'Amhara, Bihta, Patna, Bihar – 801106, India',
+  hostDescription:
+    'Established in 2007, Netaji Subhas Institute of Technology (NSIT) is located at Amhara, Bihta, approximately 30 km from Patna, Bihar. Spread over approximately 9.2 acres, the campus provides laboratories, workshops, a digital library, auditorium, hostels and sports facilities for rigorous academic exchange.',
+  submissionNote:
+    'Manuscripts must be original, unpublished work formatted in IEEE two-column style (max 6 pages, PDF/DOCX up to 3 MB, abstract ~250–300 words).',
+  plagiarismLimit: '15% similarity index (Turnitin / iThenticate)',
   timeline: [
     {
       milestone: 'Call for Papers Release',
@@ -156,7 +265,9 @@ interface SiteCmsEditorProps {
 
 export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditorProps) {
   const [config, setConfig] = useState<SiteConfigData>(DEFAULT_SITE_CONFIG);
-  const [activeSection, setActiveSection] = useState<'banner' | 'hero' | 'dates' | 'fees'>('banner');
+  const [activeSection, setActiveSection] = useState<
+    'banner' | 'hero' | 'dates' | 'fees' | 'tracks' | 'committees' | 'venue' | 'submission'
+  >('banner');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -179,6 +290,7 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
           categories: Array.isArray(data.config.categories)
             ? data.config.categories
             : DEFAULT_SITE_CONFIG.categories,
+          tracks: Array.isArray(data.config.tracks) ? data.config.tracks : DEFAULT_SITE_CONFIG.tracks,
         });
       } else {
         setConfig(DEFAULT_SITE_CONFIG);
@@ -307,10 +419,14 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
       {/* Horizontal Section Pills */}
       <div className="flex flex-wrap items-center gap-2">
         {[
-          { id: 'banner' as const, label: 'Banner & Demo Mode', icon: Megaphone },
+          { id: 'banner' as const, label: 'Banner & Demo', icon: Megaphone },
           { id: 'hero' as const, label: 'Hero & Contact', icon: Sparkles },
           { id: 'dates' as const, label: 'Important Dates', icon: Calendar },
-          { id: 'fees' as const, label: 'Fees & Deadlines', icon: CreditCard },
+          { id: 'fees' as const, label: 'Fees & UPI', icon: CreditCard },
+          { id: 'tracks' as const, label: 'Tracks (T1–T8)', icon: Layers },
+          { id: 'committees' as const, label: 'Committees', icon: Users },
+          { id: 'venue' as const, label: 'Venue & Host', icon: MapPin },
+          { id: 'submission' as const, label: 'Submissions', icon: FileText },
         ].map((sec) => {
           const Icon = sec.icon;
           const active = activeSection === sec.id;
@@ -514,11 +630,11 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
 
       {/* 4. Registration Fees & Deadlines */}
       {activeSection === 'fees' && (
-        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
             <CreditCard className="h-4 w-4 text-[#7B1123]" />
-            <span>Registration Fees &amp; Deadlines</span>
+            <span>Registration Fees, Deadlines &amp; Payment Details</span>
           </h4>
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <label className="text-[11px] font-mono text-[#57534E]">
@@ -539,6 +655,45 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
                 className="ml-1.5 w-32 rounded-lg border border-[#E7E0D6] bg-white px-2 py-1 font-mono text-xs font-bold text-[#8C6D1F]"
               />
             </label>
+          </div>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 rounded-xl border border-[#E7E0D6] bg-white p-3">
+          <div>
+            <label className="block text-[9px] font-mono uppercase text-[#78716C] mb-1">UPI ID</label>
+            <input
+              type="text"
+              value={config.upiId}
+              onChange={(e) => setConfig((c) => ({ ...c, upiId: e.target.value }))}
+              className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 font-mono text-xs font-bold text-[#7B1123]"
+            />
+          </div>
+          <div>
+            <label className="block text-[9px] font-mono uppercase text-[#78716C] mb-1">Account Name</label>
+            <input
+              type="text"
+              value={config.bankAccountName}
+              onChange={(e) => setConfig((c) => ({ ...c, bankAccountName: e.target.value }))}
+              className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+            />
+          </div>
+          <div>
+            <label className="block text-[9px] font-mono uppercase text-[#78716C] mb-1">Bank &amp; Branch</label>
+            <input
+              type="text"
+              value={config.bankBranch}
+              onChange={(e) => setConfig((c) => ({ ...c, bankBranch: e.target.value }))}
+              className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 text-xs text-[#1C1917]"
+            />
+          </div>
+          <div>
+            <label className="block text-[9px] font-mono uppercase text-[#78716C] mb-1">IFSC Code</label>
+            <input
+              type="text"
+              value={config.bankIfsc}
+              onChange={(e) => setConfig((c) => ({ ...c, bankIfsc: e.target.value }))}
+              className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 font-mono text-xs font-bold text-[#1C1917]"
+            />
           </div>
         </div>
 
@@ -597,6 +752,186 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
           ))}
         </div>
       </div>
+      )}
+
+      {/* 5. Research Tracks (T1-T8) */}
+      {activeSection === 'tracks' && (
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+          <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
+            <Layers className="h-4 w-4 text-[#7B1123]" />
+            <span>Conference Research Tracks (T1–T8)</span>
+          </h4>
+          <div className="space-y-3">
+            {config.tracks.map((tr, idx) => (
+              <div key={tr.id} className="rounded-xl border border-[#E7E0D6] bg-white p-3.5 space-y-2">
+                <div className="grid gap-2.5 sm:grid-cols-12 items-center">
+                  <div className="sm:col-span-1">
+                    <span className="inline-flex rounded-lg bg-[#7B1123] px-2 py-1 font-mono text-xs font-bold text-white">
+                      {tr.code}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-5">
+                    <input
+                      type="text"
+                      value={tr.title}
+                      onChange={(e) => {
+                        const next = [...config.tracks];
+                        next[idx] = { ...next[idx], title: e.target.value };
+                        setConfig((c) => ({ ...c, tracks: next }));
+                      }}
+                      className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 text-xs font-bold text-[#1C1917]"
+                    />
+                  </div>
+                  <div className="sm:col-span-6">
+                    <input
+                      type="text"
+                      value={tr.tagline}
+                      onChange={(e) => {
+                        const next = [...config.tracks];
+                        next[idx] = { ...next[idx], tagline: e.target.value };
+                        setConfig((c) => ({ ...c, tracks: next }));
+                      }}
+                      className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 text-xs text-[#57534E]"
+                    />
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={tr.topicsText}
+                  onChange={(e) => {
+                    const next = [...config.tracks];
+                    next[idx] = { ...next[idx], topicsText: e.target.value };
+                    setConfig((c) => ({ ...c, tracks: next }));
+                  }}
+                  placeholder="Comma-separated topics..."
+                  className="w-full rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2.5 py-1.5 text-[11px] font-mono text-[#57534E]"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 6. Committees & Convenor */}
+      {activeSection === 'committees' && (
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+          <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
+            <Users className="h-4 w-4 text-[#7B1123]" />
+            <span>Patrons, Leadership &amp; Conference Convenor</span>
+          </h4>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {[
+              { label: 'Chief Patron Name', key: 'chiefPatronName' as const },
+              { label: 'Chief Patron Designation', key: 'chiefPatronDesignation' as const },
+              { label: 'Patron Name', key: 'patronName' as const },
+              { label: 'Patron Designation', key: 'patronDesignation' as const },
+              { label: 'Co-Patron Name', key: 'coPatronName' as const },
+              { label: 'Co-Patron Designation', key: 'coPatronDesignation' as const },
+              { label: 'Conference Convenor Name', key: 'convenorName' as const },
+              { label: 'Convenor Title / Dept', key: 'convenorTitle' as const },
+            ].map((field) => (
+              <div key={field.key}>
+                <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+                  {field.label}
+                </label>
+                <input
+                  type="text"
+                  value={config[field.key]}
+                  onChange={(e) => setConfig((c) => ({ ...c, [field.key]: e.target.value }))}
+                  className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 7. Venue & Host Institution */}
+      {activeSection === 'venue' && (
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+          <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
+            <MapPin className="h-4 w-4 text-[#7B1123]" />
+            <span>Venue &amp; Host Institution Details</span>
+          </h4>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+                Host Institution Name
+              </label>
+              <input
+                type="text"
+                value={config.hostName}
+                onChange={(e) => setConfig((c) => ({ ...c, hostName: e.target.value }))}
+                className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+                Location Summary
+              </label>
+              <input
+                type="text"
+                value={config.hostLocation}
+                onChange={(e) => setConfig((c) => ({ ...c, hostLocation: e.target.value }))}
+                className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+              Full Campus Address
+            </label>
+            <input
+              type="text"
+              value={config.hostFullAddress}
+              onChange={(e) => setConfig((c) => ({ ...c, hostFullAddress: e.target.value }))}
+              className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+              Campus Description
+            </label>
+            <textarea
+              rows={3}
+              value={config.hostDescription}
+              onChange={(e) => setConfig((c) => ({ ...c, hostDescription: e.target.value }))}
+              className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* 8. Submission & Review Guidelines */}
+      {activeSection === 'submission' && (
+        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+          <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
+            <FileText className="h-4 w-4 text-[#7B1123]" />
+            <span>Paper Submission &amp; Peer-Review Policy</span>
+          </h4>
+          <div>
+            <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+              Manuscript Formatting &amp; Submission Note
+            </label>
+            <textarea
+              rows={3}
+              value={config.submissionNote}
+              onChange={(e) => setConfig((c) => ({ ...c, submissionNote: e.target.value }))}
+              className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+            />
+          </div>
+          <div>
+            <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+              Plagiarism / Similarity Threshold
+            </label>
+            <input
+              type="text"
+              value={config.plagiarismLimit}
+              onChange={(e) => setConfig((c) => ({ ...c, plagiarismLimit: e.target.value }))}
+              className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3 py-2 text-xs text-[#1C1917]"
+            />
+          </div>
+        </div>
       )}
     </div>
   );
