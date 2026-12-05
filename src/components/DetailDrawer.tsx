@@ -216,15 +216,26 @@ export default function DetailDrawer({
                     </span>
                   )}
                 </div>
-                <div className="font-semibold text-[#1C1917]">{del.institution}</div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  <a
-                    href={`mailto:${encodeURIComponent(del.email)}`}
-                    className="text-[#7B1123] font-semibold hover:underline"
-                  >
-                    {del.email}
-                  </a>
-                  {del.phone && <span className="text-[#57534E] font-mono">{del.phone}</span>}
+                <div className="flex items-center gap-3">
+                  {(del.photoDataUrl || del.hasPhoto) && (
+                    <img
+                      src={del.photoDataUrl || `/api/file?delegatePhotoId=${encodeURIComponent(del.delegateId)}`}
+                      alt={del.fullName}
+                      className="h-12 w-12 rounded-xl object-cover border border-[#BF982E] bg-[#FAF8F5] shrink-0"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[#1C1917]">{del.institution}</div>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      <a
+                        href={`mailto:${encodeURIComponent(del.email)}`}
+                        className="text-[#7B1123] font-semibold hover:underline"
+                      >
+                        {del.email}
+                      </a>
+                      {del.phone && <span className="text-[#57534E] font-mono">{del.phone}</span>}
+                    </div>
+                  </div>
                 </div>
                 {del.emailVerifiedAt && (
                   <div className="text-[10px] font-mono text-emerald-700 pt-0.5">

@@ -31,6 +31,8 @@ export interface StoredDelegate {
   utrNumber?: string;
   hasPaymentProof?: boolean;
   paymentProofName?: string;
+  hasPhoto?: boolean;
+  photoDataUrl?: string;
   submittedIp?: string;
   registeredAt: string;
   utrVerified?: boolean;

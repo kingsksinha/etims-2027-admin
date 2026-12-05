@@ -26,13 +26,36 @@ export default async function handler(req: any, res: any) {
   const url = new URL(req.url || '/', 'http://localhost');
   const trackingId = String(req.query?.trackingId || url.searchParams.get('trackingId') || '').trim();
   const delegateId = String(req.query?.delegateId || url.searchParams.get('delegateId') || '').trim();
+  const delegatePhotoId = String(req.query?.delegatePhotoId || url.searchParams.get('delegatePhotoId') || '').trim();
   const download = (req.query?.download || url.searchParams.get('download')) === '1';
 
-  if (!trackingId && !delegateId) {
-    return res.status(400).json({ success: false, message: 'trackingId or delegateId is required.' });
+  if (!trackingId && !delegateId && !delegatePhotoId) {
+    return res.status(400).json({ success: false, message: 'trackingId, delegateId, or delegatePhotoId is required.' });
   }
 
   try {
+    if (delegatePhotoId) {
+      const canAccessDelegates =
+        session.isSuperAdmin ||
+        (Array.isArray(session.permissions)
+          ? session.permissions.includes('delegates')
+          : session.role !== 'reviewer');
+      if (!canAccessDelegates) {
+        return res.status(403).json({ success: false, message: 'Forbidden: Finance access required.' });
+      }
+      const photoObj = await getKvObject(`etims2027:delegate_photo:${delegatePhotoId}`);
+      const dataUrl = String(photoObj?.photoDataUrl || '');
+      const m = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
+      if (!m) {
+        return res.status(404).json({ success: false, message: 'No delegate photo stored.' });
+      }
+      const buf = Buffer.from(m[2], 'base64');
+      res.setHeader('Content-Type', m[1]);
+      res.setHeader('Content-Length', String(buf.length));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.status(200).end(buf);
+    }
+
     if (delegateId) {
       const canAccessDelegates =
         session.isSuperAdmin ||
