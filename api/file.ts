@@ -4,6 +4,10 @@ const SAFE_MIME_TYPES = new Set([
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
 ]);
 
 export default async function handler(req: any, res: any) {
@@ -21,13 +25,37 @@ export default async function handler(req: any, res: any) {
 
   const url = new URL(req.url || '/', 'http://localhost');
   const trackingId = String(req.query?.trackingId || url.searchParams.get('trackingId') || '').trim();
+  const delegateId = String(req.query?.delegateId || url.searchParams.get('delegateId') || '').trim();
   const download = (req.query?.download || url.searchParams.get('download')) === '1';
 
-  if (!trackingId) {
-    return res.status(400).json({ success: false, message: 'trackingId is required.' });
+  if (!trackingId && !delegateId) {
+    return res.status(400).json({ success: false, message: 'trackingId or delegateId is required.' });
   }
 
   try {
+    if (delegateId) {
+      const canAccessDelegates =
+        session.isSuperAdmin ||
+        (Array.isArray(session.permissions)
+          ? session.permissions.includes('delegates')
+          : session.role !== 'reviewer');
+      if (!canAccessDelegates) {
+        return res.status(403).json({ success: false, message: 'Forbidden: Finance access required.' });
+      }
+      const proofObj = await getKvObject(`etims2027:payment_proof:${delegateId}`);
+      if (!proofObj || typeof proofObj.fileData !== 'string') {
+        return res.status(404).json({ success: false, message: 'No payment proof stored for this delegate.' });
+      }
+      const mime = SAFE_MIME_TYPES.has(proofObj.fileMimeType) ? proofObj.fileMimeType : 'image/png';
+      const safeName = String(proofObj.fileName || `${delegateId}-proof`).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const buf = Buffer.from(proofObj.fileData, 'base64');
+      res.setHeader('Content-Type', mime);
+      res.setHeader('Content-Length', String(buf.length));
+      res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${safeName}"`);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.status(200).end(buf);
+    }
+
     const fileObj = await getKvObject(`etims2027:file:${trackingId}`);
     if (!fileObj || typeof fileObj.fileData !== 'string') {
       return res.status(404).json({ success: false, message: 'No uploaded file stored for this manuscript.' });

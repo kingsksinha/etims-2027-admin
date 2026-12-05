@@ -269,6 +269,47 @@ export default function DetailDrawer({
                       <div className="font-mono text-emerald-700">{del.utrVerifiedAt}</div>
                     </div>
                   )}
+                  {del.submittedIp && (
+                    <div className="col-span-2">
+                      <div className="text-[10px] font-mono uppercase text-[#57534E]">Submitter IP</div>
+                      <div className="font-mono text-xs text-[#1C1917]">{del.submittedIp}</div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-[#E7E0D6] space-y-2">
+                  <div className="text-[10px] font-mono uppercase text-[#57534E]">
+                    Attached Payment / SMS Screenshot
+                  </div>
+                  {del.hasPaymentProof ? (
+                    <div className="space-y-2">
+                      <div className="text-[11px] font-semibold text-[#1C1917] truncate">
+                        {del.paymentProofName || 'Payment Receipt'}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={`/api/file?delegateId=${encodeURIComponent(del.delegateId)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#7B1123] hover:bg-[#5C1324] px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>View Screenshot</span>
+                        </a>
+                        <a
+                          href={`/api/file?delegateId=${encodeURIComponent(del.delegateId)}&download=1`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3 py-1.5 text-[11px] font-bold text-[#7B1123]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download</span>
+                        </a>
+                      </div>
+                    </div>
+                  ) : (
+                    <span className="text-[11px] text-[#78716C] italic">
+                      No payment screenshot attached.
+                    </span>
+                  )}
                 </div>
               </div>
 

@@ -1,5 +1,6 @@
 import {
   deleteKvItem,
+  deleteKvKey,
   getSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
@@ -73,6 +74,7 @@ export default async function handler(req: any, res: any) {
         return;
       }
       const deleted = await deleteKvItem(KV_DELEGATES_KEY, 'delegateId', delegateId);
+      await deleteKvKey(`etims2027:payment_proof:${delegateId}`);
       res.status(200).json({ success: true, cloudSynced: hasKvConfig(), deleted });
       return;
     }

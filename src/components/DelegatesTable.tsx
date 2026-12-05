@@ -270,6 +270,14 @@ export default function DelegatesTable({
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#1C1917]">
                           <span>{del.utrNumber ? `UTR: ${del.utrNumber}` : del.paymentMode}</span>
+                          {del.hasPaymentProof && (
+                            <span
+                              title={`Payment proof attached: ${del.paymentProofName || 'screenshot'}`}
+                              className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[9px] font-mono font-bold text-emerald-700"
+                            >
+                              Proof
+                            </span>
+                          )}
                           {isDuplicate && sharedIds && (
                             <span
                               className="relative inline-flex items-center group"

@@ -29,6 +29,9 @@ export interface StoredDelegate {
   presentationType: string;
   paymentMode: string;
   utrNumber?: string;
+  hasPaymentProof?: boolean;
+  paymentProofName?: string;
+  submittedIp?: string;
   registeredAt: string;
   utrVerified?: boolean;
   utrVerifiedAt?: string;
