@@ -1,5 +1,6 @@
-import { useState, useMemo } from 'react';
-import { QrCode, CheckCircle2, AlertCircle, UserCheck } from 'lucide-react';
+import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
+import { QrCode, CheckCircle2, AlertCircle, UserCheck, Camera, X } from 'lucide-react';
+import jsQR from 'jsqr';
 import type { StoredDelegate } from '../types';
 
 interface CheckInScannerProps {
@@ -9,6 +10,90 @@ interface CheckInScannerProps {
 
 export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerProps) {
   const [scanInput, setScanInput] = useState('');
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const stopCamera = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraOpen(false);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopCamera();
+    };
+  }, [stopCamera]);
+
+  const startCamera = async () => {
+    setCameraError(null);
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera API is not supported in this browser. Please paste or type the Pass ID.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' } },
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+
+      const scanLoop = () => {
+        const video = videoRef.current;
+        const canvas = canvasRef.current;
+        if (!video || !canvas || !streamRef.current) return;
+
+        if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
+          canvas.width = video.videoWidth;
+          canvas.height = video.videoHeight;
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          if (ctx) {
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = jsQR(imageData.data, imageData.width, imageData.height, {
+              inversionAttempts: 'dontInvert',
+            });
+            if (code?.data) {
+              setScanInput(code.data);
+              stopCamera();
+              return;
+            }
+          }
+        }
+        rafRef.current = requestAnimationFrame(scanLoop);
+      };
+
+      requestAnimationFrame(() => {
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        void video.play().then(() => {
+          rafRef.current = requestAnimationFrame(scanLoop);
+        }).catch(() => {
+          setCameraError('Unable to start camera preview. Please allow camera access.');
+          stopCamera();
+        });
+      });
+    } catch {
+      setCameraError('Camera permission denied or no camera detected. You can still paste or type the Pass ID.');
+      stopCamera();
+    }
+  };
 
   // Extract Pass ID whether volunteer enters raw ID or pastes scanned QR payload text
   const extractedId = useMemo(() => {
@@ -53,20 +138,68 @@ export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerP
         </div>
       </div>
 
-      <div className="max-w-xl space-y-2">
+      <div className="max-w-xl space-y-3">
         <label className="block text-xs font-mono font-bold uppercase text-[#57534E]">
-          Paste Scanned QR Text or Type Pass ID / 12-Char UTR:
+          Scan QR Code or Paste / Type Pass ID / 12-Char UTR:
         </label>
-        <div className="relative">
-          <QrCode className="h-4 w-4 text-[#7B1123] absolute left-3.5 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={scanInput}
-            onChange={(e) => setScanInput(e.target.value)}
-            placeholder="e.g. ETIMS27-FAC-3041 or paste full QR string"
-            className="w-full rounded-xl border border-[#BF982E]/50 bg-[#FAF8F5] pl-10 pr-4 py-3 font-mono text-xs font-bold text-[#1C1917] focus:border-[#7B1123] focus:bg-white focus:outline-none"
-          />
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <QrCode className="h-4 w-4 text-[#7B1123] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={scanInput}
+              onChange={(e) => setScanInput(e.target.value)}
+              placeholder="e.g. ETIMS27-FAC-3041 or paste full QR string"
+              className="w-full rounded-xl border border-[#BF982E]/50 bg-[#FAF8F5] pl-10 pr-4 py-3 font-mono text-xs font-bold text-[#1C1917] focus:border-[#7B1123] focus:bg-white focus:outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => (cameraOpen ? stopCamera() : void startCamera())}
+            className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-xs font-mono font-bold transition-all cursor-pointer shrink-0 border ${
+              cameraOpen
+                ? 'bg-[#1C1917] text-white border-[#1C1917] hover:bg-[#292524]'
+                : 'bg-[#7B1123] text-white border-[#7B1123] hover:bg-[#5C1324] shadow-sm'
+            }`}
+          >
+            {cameraOpen ? (
+              <>
+                <X className="h-4 w-4" />
+                <span>Stop Camera</span>
+              </>
+            ) : (
+              <>
+                <Camera className="h-4 w-4 text-[#F3D993]" />
+                <span>Scan with Camera</span>
+              </>
+            )}
+          </button>
         </div>
+
+        {cameraError && (
+          <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+            <span>{cameraError}</span>
+          </div>
+        )}
+
+        {cameraOpen && (
+          <div className="relative overflow-hidden rounded-2xl border-2 border-[#7B1123]/40 bg-black">
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              className="w-full max-h-72 object-cover"
+            />
+            <canvas ref={canvasRef} className="hidden" />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="h-44 w-44 rounded-2xl border-2 border-[#F3D993] shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+            </div>
+            <div className="bg-[#1C1917]/90 px-3.5 py-2 text-center font-mono text-[11px] text-[#F3D993]">
+              Point camera at delegate pass QR code
+            </div>
+          </div>
+        )}
       </div>
 
       {extractedId && !matchedDelegate && (
