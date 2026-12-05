@@ -9,7 +9,7 @@ import {
   patchKvItem,
   setAdminCors,
 } from './_utils.js';
-import { buildDelegateICardHtml } from './_icard.js';
+import { buildDelegateICardPdfBase64 } from './_icard.js';
 
 function escapeHtml(val: unknown): string {
   return String(val ?? '')
@@ -179,8 +179,8 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
                     <strong style="color:#7B1123;">Conference Check-In &amp; Next Steps:</strong><br />
                     &bull; ${
                       isVerified
-                        ? 'Your personalized <strong>Official Delegate I-Card</strong> (with your photo &amp; QR code) is attached to this email — open it in any browser to print or save as PDF, and make sure to bring a printed copy to the conference.'
-                        : 'Once your UTR is verified by the Finance Desk, your Official Delegate I-Card will be emailed to you automatically.'
+                        ? 'Your personalized <strong>Official Delegate I-Card (PDF)</strong> with your photo &amp; QR code is attached to this email — make sure to bring a printed copy to the conference.'
+                        : 'Once your UTR is verified by the Finance Desk, your Official Delegate I-Card (PDF) will be emailed to you automatically.'
                     }<br />
                     &bull; Present your Pass ID (<strong>${escapeHtml(delegate.delegateId)}</strong>) at the NSIT Registration Desk on <strong>23–24 July 2027</strong>.<br />
                     &bull; Submitting a research paper? Use this same Delegate Pass ID on the submission portal.<br />
@@ -224,9 +224,8 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
       const photoDoc = await getKvValue<{ photoDataUrl?: string }>(
         `etims2027:delegate_photo:${String(delegate.delegateId || '').trim()}`
       );
-      const icardHtml = buildDelegateICardHtml(delegate, photoDoc?.photoDataUrl);
-      icardAttachmentName = `ETIMS2027_ICard_${String(delegate.delegateId || 'Pass').replace(/[^A-Z0-9-]/gi, '')}.html`;
-      icardAttachmentBase64 = Buffer.from(icardHtml, 'utf8').toString('base64');
+      icardAttachmentName = `ETIMS2027_ICard_${String(delegate.delegateId || 'Pass').replace(/[^A-Z0-9-]/gi, '')}.pdf`;
+      icardAttachmentBase64 = await buildDelegateICardPdfBase64(delegate, photoDoc?.photoDataUrl);
     }
 
     const signal = AbortSignal.timeout(4000);

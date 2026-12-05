@@ -1,369 +1,460 @@
+import fs from 'node:fs';
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 import QRCode from 'qrcode';
 
-function escapeHtml(val: unknown): string {
+function toWinAnsiSafe(val: unknown): string {
   return String(val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+    .replace(/₹/g, 'Rs. ')
+    .replace(/–|—/g, '-')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
-function buildQrSvg(payload: string): string {
-  const qr = QRCode.create(payload, { errorCorrectionLevel: 'M' });
-  const { size, data } = qr.modules;
-  const quiet = 2;
-  const total = size + quiet * 2;
-  const rects: string[] = [];
-  for (let r = 0; r < size; r += 1) {
-    for (let c = 0; c < size; c += 1) {
-      if (data[r * size + c]) {
-        rects.push(`<rect x="${c + quiet}" y="${r + quiet}" width="1" height="1" fill="#1C1917" />`);
+function hexRgb(hex: string) {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  return rgb(r, g, b);
+}
+
+const C = {
+  maroonDark: hexRgb('520A17'),
+  maroon: hexRgb('680E1E'),
+  maroonBright: hexRgb('7B1123'),
+  gold: hexRgb('BF982E'),
+  goldLight: hexRgb('E8CC7A'),
+  goldSoft: hexRgb('F3D993'),
+  goldBorder: hexRgb('9F7B1E'),
+  cream: hexRgb('FAF8F5'),
+  warmBorder: hexRgb('E7E0D6'),
+  ink: hexRgb('1C1917'),
+  muted: hexRgb('57534E'),
+  white: hexRgb('FFFFFF'),
+  greenBg: hexRgb('ECFDF5'),
+  greenBorder: hexRgb('6EE7B7'),
+  greenText: hexRgb('065F46'),
+};
+
+function drawCenteredText(
+  page: PDFPage,
+  text: string,
+  centerX: number,
+  y: number,
+  font: PDFFont,
+  size: number,
+  color: ReturnType<typeof rgb>
+) {
+  const width = font.widthOfTextAtSize(text, size);
+  page.drawText(text, { x: centerX - width / 2, y, font, size, color });
+}
+
+function wrapText(text: string, font: PDFFont, size: number, maxWidth: number, maxLines = 2): string[] {
+  const words = text.split(' ');
+  const lines: string[] = [];
+  let current = '';
+  for (const w of words) {
+    const candidate = current ? `${current} ${w}` : w;
+    if (font.widthOfTextAtSize(candidate, size) <= maxWidth) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      current = w;
+      if (lines.length === maxLines) break;
+    }
+  }
+  if (current && lines.length < maxLines) lines.push(current);
+  return lines;
+}
+
+async function loadLogoBytes(): Promise<Uint8Array | null> {
+  try {
+    const localUrl = new URL('./etims-logo.png', import.meta.url);
+    return new Uint8Array(fs.readFileSync(localUrl));
+  } catch {
+    try {
+      const res = await fetch('https://etims--2027.vercel.app/assets/etims-logo.png', {
+        signal: AbortSignal.timeout(2500),
+      });
+      if (!res.ok) return null;
+      return new Uint8Array(await res.arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+}
+
+export async function buildDelegateICardPdfBase64(
+  delegate: any,
+  photoDataUrl?: string | null
+): Promise<string> {
+  const pdfDoc = await PDFDocument.create();
+  const page = pdfDoc.addPage([595.28, 841.89]); // A4 portrait
+
+  const fontSans = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  const fontSansBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+  const fontSerifBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const fontMonoBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
+
+  const delegateId = toWinAnsiSafe(delegate?.delegateId || 'ETIMS27');
+  const fullName = toWinAnsiSafe(delegate?.fullName || 'Delegate');
+  const institution = toWinAnsiSafe(delegate?.institution || 'NSIT Bihta');
+  const role = toWinAnsiSafe(delegate?.presentationType || 'Conference Delegate');
+  const badge = toWinAnsiSafe(delegate?.badge || delegate?.category || 'Delegate').toUpperCase();
+  const qrPayload = toWinAnsiSafe(
+    `ETIMS 2027 | PASS: ${delegateId} | Name: ${fullName} | Tier: ${badge} (${delegate?.feeAmount || ''}) | Org: ${institution} | Status: VERIFIED | NSIT Bihta (23-24 Jul 2027)`
+  );
+
+  // Page top note
+  drawCenteredText(
+    page,
+    'ETIMS 2027 OFFICIAL DELEGATE CREDENTIAL (PRINT & BRING TO CONFERENCE)',
+    297.64,
+    792,
+    fontMonoBold,
+    9,
+    C.maroonBright
+  );
+
+  // Card dimensions centered on A4
+  const cardW = 280;
+  const cardH = 432;
+  const cardX = (595.28 - cardW) / 2;
+  const cardY = 330;
+  const centerX = cardX + cardW / 2;
+
+  // Outer cut-guide box
+  page.drawRectangle({
+    x: cardX - 8,
+    y: cardY - 8,
+    width: cardW + 16,
+    height: cardH + 16,
+    borderColor: C.warmBorder,
+    borderWidth: 1,
+    borderDashArray: [4, 4],
+  });
+
+  // Main Cream Card Body + Gold Outer Border
+  page.drawRectangle({
+    x: cardX,
+    y: cardY,
+    width: cardW,
+    height: cardH,
+    color: C.cream,
+    borderColor: C.gold,
+    borderWidth: 2,
+  });
+
+  // Maroon Header (top 94pt)
+  const hdrH = 94;
+  const hdrY = cardY + cardH - hdrH;
+  page.drawRectangle({
+    x: cardX,
+    y: hdrY,
+    width: cardW,
+    height: hdrH,
+    color: C.maroon,
+  });
+
+  // Subtle decorative architectural lines in header
+  page.drawLine({
+    start: { x: cardX + cardW - 60, y: hdrY + hdrH },
+    end: { x: cardX + cardW, y: hdrY + 28 },
+    color: C.gold,
+    thickness: 0.8,
+    opacity: 0.35,
+  });
+  page.drawLine({
+    start: { x: cardX + cardW - 35, y: hdrY + hdrH },
+    end: { x: cardX + cardW, y: hdrY + 48 },
+    color: C.goldSoft,
+    thickness: 0.8,
+    opacity: 0.25,
+  });
+
+  // Lanyard punch slot
+  page.drawRectangle({
+    x: centerX - 24,
+    y: hdrY + hdrH - 17,
+    width: 48,
+    height: 8,
+    color: C.cream,
+    borderColor: C.gold,
+    borderWidth: 1.2,
+  });
+
+  // Logo box
+  const logoX = cardX + 16;
+  const logoY = hdrY + 14;
+  const logoSize = 44;
+  page.drawRectangle({
+    x: logoX,
+    y: logoY,
+    width: logoSize,
+    height: logoSize,
+    color: C.white,
+    borderColor: C.gold,
+    borderWidth: 1.2,
+  });
+
+  const logoBytes = await loadLogoBytes();
+  if (logoBytes) {
+    try {
+      const logoImg = await pdfDoc.embedPng(logoBytes);
+      page.drawImage(logoImg, {
+        x: logoX + 3,
+        y: logoY + 3,
+        width: logoSize - 6,
+        height: logoSize - 6,
+      });
+    } catch {
+      // ignore if logo embed fails
+    }
+  }
+
+  // Header text
+  const textX = logoX + logoSize + 12;
+  page.drawText('1ST NATIONAL CONFERENCE', {
+    x: textX,
+    y: logoY + 34,
+    font: fontMonoBold,
+    size: 7.5,
+    color: C.goldSoft,
+  });
+  page.drawText('ETIMS 2027', {
+    x: textX,
+    y: logoY + 16,
+    font: fontSerifBold,
+    size: 18,
+    color: C.white,
+  });
+  page.drawText('NSIT Campus • Bihta, Patna', {
+    x: textX,
+    y: logoY + 4,
+    font: fontSans,
+    size: 8.5,
+    color: C.white,
+    opacity: 0.9,
+  });
+
+  // Gold Band
+  const bandH = 20;
+  const bandY = hdrY - bandH;
+  page.drawRectangle({
+    x: cardX,
+    y: bandY,
+    width: cardW,
+    height: bandH,
+    color: C.goldLight,
+    borderColor: C.goldBorder,
+    borderWidth: 0.8,
+  });
+  drawCenteredText(
+    page,
+    'OFFICIAL DELEGATE I-CARD  •  23-24 JULY 2027',
+    centerX,
+    bandY + 7,
+    fontMonoBold,
+    7.8,
+    C.maroonDark
+  );
+
+  // Portrait Box
+  const photoSize = 82;
+  const photoX = centerX - photoSize / 2;
+  const photoY = bandY - 18 - photoSize;
+  page.drawRectangle({
+    x: photoX - 3,
+    y: photoY - 3,
+    width: photoSize + 6,
+    height: photoSize + 6,
+    color: C.white,
+    borderColor: C.gold,
+    borderWidth: 2,
+  });
+
+  let embeddedPhoto = false;
+  if (typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/')) {
+    const match = photoDataUrl.match(/^data:image\/(jpeg|jpg|png);base64,([A-Za-z0-9+/=]+)$/);
+    if (match) {
+      try {
+        const bytes = Uint8Array.from(Buffer.from(match[2], 'base64'));
+        const img = match[1] === 'png' ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+        page.drawImage(img, { x: photoX, y: photoY, width: photoSize, height: photoSize });
+        embeddedPhoto = true;
+      } catch {
+        embeddedPhoto = false;
       }
     }
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" width="64" height="64" shape-rendering="crispEdges" role="img" aria-label="Delegate Verification QR Code"><rect width="${total}" height="${total}" fill="#FFFFFF" />${rects.join('')}</svg>`;
-}
+  if (!embeddedPhoto) {
+    page.drawRectangle({
+      x: photoX,
+      y: photoY,
+      width: photoSize,
+      height: photoSize,
+      color: hexRgb('F5EFE6'),
+      borderColor: C.warmBorder,
+      borderWidth: 1,
+    });
+    drawCenteredText(page, 'PHOTO', centerX, photoY + photoSize / 2 - 4, fontMonoBold, 9, C.muted);
+  }
 
-export function buildDelegateICardHtml(delegate: any, photoDataUrl?: string | null): string {
-  const delegateId = String(delegate?.delegateId || 'ETIMS27').trim();
-  const fullName = String(delegate?.fullName || 'Delegate').trim();
-  const institution = String(delegate?.institution || 'NSIT Bihta').trim();
-  const role = String(delegate?.presentationType || 'Conference Delegate').trim();
-  const badge = String(delegate?.badge || delegate?.category || 'Delegate').trim();
-  const qrPayload = `ETIMS 2027 | PASS: ${delegateId} | Name: ${fullName} | Tier: ${badge} (${delegate?.feeAmount || ''}) | Org: ${institution} | Status: VERIFIED | NSIT Bihta (23-24 Jul 2027)`;
-  const qrSvg = buildQrSvg(qrPayload);
+  // Category Pill
+  const pillText = badge.slice(0, 26);
+  const pillW = Math.min(cardW - 36, Math.max(110, fontMonoBold.widthOfTextAtSize(pillText, 7.5) + 24));
+  const pillY = photoY - 24;
+  page.drawRectangle({
+    x: centerX - pillW / 2,
+    y: pillY,
+    width: pillW,
+    height: 16,
+    color: C.maroon,
+    borderColor: C.gold,
+    borderWidth: 0.8,
+  });
+  drawCenteredText(page, pillText, centerX, pillY + 5, fontMonoBold, 7.5, C.goldSoft);
 
-  const safePhoto =
-    typeof photoDataUrl === 'string' &&
-    /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(photoDataUrl)
-      ? photoDataUrl
-      : '';
+  // Delegate Name
+  const nameSize = fullName.length > 22 ? 14 : 17;
+  const nameY = pillY - 22;
+  drawCenteredText(page, fullName.slice(0, 34), centerX, nameY, fontSerifBold, nameSize, C.ink);
 
-  const portraitHtml = safePhoto
-    ? `<img src="${safePhoto}" alt="${escapeHtml(fullName)}" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-    : `<svg viewBox="0 0 96 96" style="width:100%;height:100%;display:block;" aria-hidden="true"><circle cx="48" cy="36" r="15" fill="none" stroke="#7B1123" stroke-width="2.4" /><path d="M21 82c4-16 15-24 27-24s23 8 27 24" fill="none" stroke="#7B1123" stroke-width="2.4" stroke-linecap="round" /></svg>`;
+  // Institution (up to 2 lines)
+  const instLines = wrapText(institution, fontSansBold, 9.5, cardW - 36, 2);
+  let curY = nameY - 15;
+  for (const line of instLines) {
+    drawCenteredText(page, line, centerX, curY, fontSansBold, 9.5, C.muted);
+    curY -= 12;
+  }
 
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ETIMS 2027 Official Delegate I-Card — ${escapeHtml(delegateId)}</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: 'Segoe UI', Roboto, Arial, sans-serif;
-      background: #F3EDE3;
-      color: #1C1917;
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 14px;
-    }
-    .icard {
-      width: 100%;
-      max-width: 356px;
-      border: 2px solid #BF982E;
-      border-radius: 22px;
-      background: #FAF8F5;
-      overflow: hidden;
-      box-shadow: 0 18px 40px rgba(28, 25, 23, 0.16);
-    }
-    .hdr {
-      position: relative;
-      background: linear-gradient(135deg, #4A0D1C 0%, #680E1E 60%, #7B1123 100%);
-      padding: 12px 18px 16px;
-      color: #FFFFFF;
-      overflow: hidden;
-    }
-    .slot {
-      width: 56px;
-      height: 10px;
-      margin: 0 auto 12px;
-      border-radius: 999px;
-      background: #FAF8F5;
-      border: 1.5px solid #BF982E;
-      position: relative;
-      z-index: 2;
-    }
-    .hdr-row {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      position: relative;
-      z-index: 2;
-    }
-    .logo-box {
-      width: 48px;
-      height: 48px;
-      flex-shrink: 0;
-      border-radius: 12px;
-      background: #FFFFFF;
-      border: 1.5px solid #BF982E;
-      padding: 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .logo-box img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-    }
-    .overline {
-      font-family: Consolas, monospace;
-      font-size: 9px;
-      font-weight: 700;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: #F3D993;
-    }
-    .conf-title {
-      font-family: Georgia, serif;
-      font-size: 20px;
-      font-weight: 900;
-      line-height: 1.08;
-      color: #FFFFFF;
-      margin-top: 2px;
-    }
-    .conf-sub {
-      font-size: 10.5px;
-      color: rgba(255, 255, 255, 0.86);
-      margin-top: 3px;
-    }
-    .gold-band {
-      background: linear-gradient(90deg, #B89027 0%, #E8CC7A 50%, #B89027 100%);
-      border-top: 1px solid #9F7B1E;
-      border-bottom: 1px solid #9F7B1E;
-      padding: 6px 14px;
-      text-align: center;
-      font-family: Consolas, monospace;
-      font-size: 9.5px;
-      font-weight: 900;
-      letter-spacing: 0.16em;
-      text-transform: uppercase;
-      color: #3D0912;
-    }
-    .body {
-      position: relative;
-      padding: 20px 20px 16px;
-      text-align: center;
-      background: #FAF8F5;
-      overflow: hidden;
-    }
-    .photo-outer {
-      width: 102px;
-      height: 102px;
-      margin: 0 auto;
-      border-radius: 18px;
-      border: 2.5px solid #BF982E;
-      background: #FFFFFF;
-      padding: 4px;
-      position: relative;
-      z-index: 2;
-    }
-    .photo-inner {
-      width: 100%;
-      height: 100%;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #F5EFE6;
-      border: 1px solid #E7E0D6;
-    }
-    .badge-pill {
-      display: inline-block;
-      margin-top: 14px;
-      border-radius: 999px;
-      background: #680E1E;
-      border: 1px solid rgba(191, 152, 46, 0.75);
-      padding: 4px 14px;
-      font-family: Consolas, monospace;
-      font-size: 9.5px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: #F3D993;
-      position: relative;
-      z-index: 2;
-    }
-    .name {
-      font-family: Georgia, serif;
-      font-size: 22px;
-      font-weight: 900;
-      color: #1C1917;
-      line-height: 1.15;
-      margin-top: 10px;
-      position: relative;
-      z-index: 2;
-    }
-    .inst {
-      font-size: 12px;
-      font-weight: 600;
-      color: #44403C;
-      margin-top: 4px;
-      position: relative;
-      z-index: 2;
-    }
-    .role-tag {
-      display: inline-block;
-      margin-top: 6px;
-      border-radius: 6px;
-      border: 1px solid rgba(123, 17, 35, 0.25);
-      background: #FFFFFF;
-      padding: 3px 10px;
-      font-size: 11px;
-      font-weight: 700;
-      color: #7B1123;
-      position: relative;
-      z-index: 2;
-    }
-    .id-box {
-      margin-top: 16px;
-      border-radius: 16px;
-      border: 1.5px solid rgba(191, 152, 46, 0.7);
-      background: #FFFFFF;
-      padding: 10px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      text-align: left;
-      position: relative;
-      z-index: 2;
-    }
-    .id-label {
-      font-family: Consolas, monospace;
-      font-size: 8.5px;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      color: #78716C;
-    }
-    .id-val {
-      font-family: Consolas, monospace;
-      font-size: 14px;
-      font-weight: 900;
-      color: #680E1E;
-      margin-top: 2px;
-    }
-    .verified-pill {
-      display: inline-block;
-      margin-top: 6px;
-      border-radius: 999px;
-      background: #ECFDF5;
-      border: 1px solid #6EE7B7;
-      padding: 2px 9px;
-      font-family: Consolas, monospace;
-      font-size: 8.5px;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      color: #065F46;
-    }
-    .qr-wrap {
-      width: 66px;
-      height: 66px;
-      flex-shrink: 0;
-      border-radius: 8px;
-      border: 1px solid #E7E0D6;
-      background: #FFFFFF;
-      padding: 2px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .ftr {
-      background: #680E1E;
-      border-top: 1.5px solid #BF982E;
-      padding: 10px 16px;
-      text-align: center;
-      font-size: 10px;
-      font-weight: 600;
-      line-height: 1.4;
-      color: #F3D993;
-    }
-    .actions {
-      margin-top: 16px;
-      text-align: center;
-    }
-    .btn {
-      background: #7B1123;
-      color: #FFFFFF;
-      border: 1.5px solid #BF982E;
-      border-radius: 10px;
-      padding: 10px 22px;
-      font-size: 13px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    @page { size: A4; margin: 14mm; }
-    @media print {
-      body { background: #FFFFFF; min-height: auto; padding: 0; }
-      .icard { box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .actions { display: none; }
-    }
-  </style>
-</head>
-<body>
-  <div class="icard">
-    <div class="hdr">
-      <svg viewBox="0 0 356 110" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M220,-15 C265,25 295,65 360,95" fill="none" stroke="#BF982E" stroke-opacity="0.32" stroke-width="1" />
-        <path d="M250,-20 C295,20 320,58 360,78" fill="none" stroke="#F3D993" stroke-opacity="0.22" stroke-width="1" />
-        <circle cx="328" cy="18" r="68" fill="#FFFFFF" fill-opacity="0.04" stroke="#BF982E" stroke-opacity="0.22" stroke-width="0.9" />
-      </svg>
-      <div class="slot"></div>
-      <div class="hdr-row">
-        <div class="logo-box">
-          <img src="https://etims--2027.vercel.app/assets/etims-logo.png" alt="ETIMS 2027 Logo" />
-        </div>
-        <div>
-          <div class="overline">1st National Conference</div>
-          <div class="conf-title">ETIMS 2027</div>
-          <div class="conf-sub">NSIT Campus &bull; Bihta, Patna</div>
-        </div>
-      </div>
-    </div>
+  // Presentation Role Tag
+  const roleW = Math.min(cardW - 40, fontSansBold.widthOfTextAtSize(role, 8.5) + 18);
+  const roleY = curY - 6;
+  page.drawRectangle({
+    x: centerX - roleW / 2,
+    y: roleY,
+    width: roleW,
+    height: 16,
+    color: C.white,
+    borderColor: C.warmBorder,
+    borderWidth: 0.8,
+  });
+  drawCenteredText(page, role, centerX, roleY + 5, fontSansBold, 8.5, C.maroonBright);
 
-    <div class="gold-band">Official Delegate I-Card &bull; 23–24 July 2027</div>
+  // Footer Notice Strip
+  const ftrH = 28;
+  page.drawRectangle({
+    x: cardX,
+    y: cardY,
+    width: cardW,
+    height: ftrH,
+    color: C.maroon,
+    borderColor: C.gold,
+    borderWidth: 1,
+  });
+  drawCenteredText(
+    page,
+    'Make sure to bring a printed copy of this slip & I-Card to the conference.',
+    centerX,
+    cardY + 11,
+    fontSansBold,
+    7.2,
+    C.goldSoft
+  );
 
-    <div class="body">
-      <svg viewBox="0 0 356 340" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M-20,65 C75,110 85,235 -15,285" fill="none" stroke="#BF982E" stroke-opacity="0.28" stroke-width="1" />
-        <path d="M-25,85 C60,125 68,225 -20,265" fill="none" stroke="#7B1123" stroke-opacity="0.14" stroke-width="0.9" />
-        <path d="M376,45 C278,105 276,230 376,285" fill="none" stroke="#BF982E" stroke-opacity="0.28" stroke-width="1" />
-        <path d="M380,68 C296,120 293,220 380,268" fill="none" stroke="#7B1123" stroke-opacity="0.14" stroke-width="0.9" />
-      </svg>
+  // Pass ID + Vector QR Box
+  const idBoxH = 66;
+  const idBoxY = cardY + ftrH + 12;
+  const idBoxX = cardX + 14;
+  const idBoxW = cardW - 28;
+  page.drawRectangle({
+    x: idBoxX,
+    y: idBoxY,
+    width: idBoxW,
+    height: idBoxH,
+    color: C.white,
+    borderColor: C.gold,
+    borderWidth: 1.2,
+  });
 
-      <div class="photo-outer">
-        <div class="photo-inner">${portraitHtml}</div>
-      </div>
+  page.drawText('DELEGATE PASS ID', {
+    x: idBoxX + 12,
+    y: idBoxY + idBoxH - 16,
+    font: fontMonoBold,
+    size: 7,
+    color: C.muted,
+  });
+  page.drawText(delegateId, {
+    x: idBoxX + 12,
+    y: idBoxY + idBoxH - 34,
+    font: fontMonoBold,
+    size: 12,
+    color: C.maroon,
+  });
 
-      <div class="badge-pill">${escapeHtml(badge)}</div>
-      <div class="name">${escapeHtml(fullName)}</div>
-      <div class="inst">${escapeHtml(institution)}</div>
-      <div class="role-tag">${escapeHtml(role)}</div>
+  // VERIFIED PASS pill
+  page.drawRectangle({
+    x: idBoxX + 12,
+    y: idBoxY + 10,
+    width: 78,
+    height: 14,
+    color: C.greenBg,
+    borderColor: C.greenBorder,
+    borderWidth: 0.8,
+  });
+  page.drawText('VERIFIED PASS', {
+    x: idBoxX + 20,
+    y: idBoxY + 14.5,
+    font: fontMonoBold,
+    size: 7,
+    color: C.greenText,
+  });
 
-      <div class="id-box">
-        <div>
-          <div class="id-label">Delegate Pass ID</div>
-          <div class="id-val">${escapeHtml(delegateId)}</div>
-          <div class="verified-pill">&#10003; VERIFIED PASS</div>
-        </div>
-        <div class="qr-wrap">${qrSvg}</div>
-      </div>
-    </div>
+  // Draw crisp vector QR code
+  const qr = QRCode.create(qrPayload, { errorCorrectionLevel: 'M' });
+  const qrSize = qr.modules.size;
+  const qrBoxSize = 52;
+  const qrX = idBoxX + idBoxW - qrBoxSize - 10;
+  const qrY = idBoxY + (idBoxH - qrBoxSize) / 2;
+  const cell = qrBoxSize / (qrSize + 2);
 
-    <div class="ftr">
-      Make sure to bring a printed copy of this slip &amp; I-Card to the conference.
-    </div>
-  </div>
+  page.drawRectangle({
+    x: qrX - 2,
+    y: qrY - 2,
+    width: qrBoxSize + 4,
+    height: qrBoxSize + 4,
+    color: C.white,
+    borderColor: C.warmBorder,
+    borderWidth: 0.8,
+  });
 
-  <div class="actions">
-    <button class="btn" onclick="window.print()">Print / Save I-Card as PDF</button>
-  </div>
-</body>
-</html>`;
+  for (let r = 0; r < qrSize; r += 1) {
+    for (let col = 0; col < qrSize; col += 1) {
+      if (qr.modules.data[r * qrSize + col]) {
+        page.drawRectangle({
+          x: qrX + (col + 1) * cell,
+          y: qrY + qrBoxSize - (r + 2) * cell,
+          width: cell + 0.1,
+          height: cell + 0.1,
+          color: C.ink,
+        });
+      }
+    }
+  }
+
+  // Bottom A4 instruction footer
+  drawCenteredText(
+    page,
+    'Venue: Netaji Subhas Institute of Technology (NSIT), Amhara, Bihta, Patna  •  etims2027@nsiterp.in',
+    297.64,
+    292,
+    fontSans,
+    8.5,
+    C.muted
+  );
+
+  const pdfBytes = await pdfDoc.save();
+  return Buffer.from(pdfBytes).toString('base64');
 }
