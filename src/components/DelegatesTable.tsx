@@ -1,49 +1,11 @@
 import { useState, useMemo, useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search, ShieldCheck, Trash2 } from 'lucide-react';
-import { CONVENOR } from '../utils/constants';
+import { useToast } from '../context/ToastContext';
+import { sendDelegatePassEmail } from '../utils/apiClient';
 import { printDelegatePass } from '../utils/printPass';
 import { normalizeUtr } from '../utils/utrDedup';
 import TableCheckbox from './TableCheckbox';
 import type { StoredDelegate } from '../types';
-
-export function buildDelegateEmailHref(del: StoredDelegate, isVerified: boolean): string {
-  const statusLine = isVerified
-    ? 'UTR VERIFIED & PASS CONFIRMED'
-    : 'Provisional Pass (Awaiting UTR Verification)';
-  const subject = isVerified
-    ? `ETIMS 2027 Confirmed Delegate Pass - ${del.delegateId} (UTR Verified)`
-    : `ETIMS 2027 Delegate Registration Update - ${del.delegateId}`;
-  const body = [
-    `Dear ${del.fullName},`,
-    '',
-    isVerified
-      ? 'Greetings from the ETIMS 2027 Organizing Secretariat at NSIT Bihta, Patna! Your registration payment / UTR has been VERIFIED by the Finance Desk, and your Official Delegate Pass is now confirmed.'
-      : 'Greetings from the ETIMS 2027 Organizing Secretariat at NSIT Bihta, Patna! Here are your current delegate registration details:',
-    '',
-    '========================================================================',
-    '          ETIMS 2027 - OFFICIAL CONFERENCE DELEGATE PASS',
-    '    Netaji Subhas Institute of Technology (NSIT), Bihta, Patna',
-    '========================================================================',
-    `DELEGATE PASS ID      : ${del.delegateId}`,
-    `DELEGATE NAME         : ${del.fullName}`,
-    `INSTITUTION           : ${del.institution}`,
-    `CATEGORY              : ${del.category} (${del.badge})`,
-    `TARIFF AMOUNT         : ${del.feeAmount} (INR)`,
-    `PARTICIPATION ROLE    : ${del.presentationType}`,
-    `PAYMENT MODE          : ${del.paymentMode}`,
-    ...(del.utrNumber ? [`UTR / REF NUMBER      : ${del.utrNumber}`] : []),
-    `VERIFICATION STATUS   : ${statusLine}`,
-    `CONFERENCE DATES      : 23–24 July 2027 (Physical Mode)`,
-    `VENUE                 : NSIT Campus, Amhara, Bihta, Patna, Bihar`,
-    '========================================================================',
-    '',
-    'Warm regards,',
-    `${CONVENOR.name} (Conference Convenor)`,
-    `Email: ${CONVENOR.email} | Phone: ${CONVENOR.phone}`,
-  ].join('\n');
-
-  return `mailto:${encodeURIComponent(del.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-}
 
 type DelegateFilter = 'All' | 'Verified' | 'Pending UTR' | 'Email Verified';
 
@@ -85,6 +47,8 @@ export default function DelegatesTable({
 }: DelegatesTableProps) {
   const [query, setQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState<DelegateFilter>(getInitialDelegateFilter);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
+  const { addToast } = useToast();
 
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -332,18 +296,25 @@ export default function DelegatesTable({
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
-                        <a
-                          href={buildDelegateEmailHref(del, isVerified)}
-                          onClick={(e) => e.stopPropagation()}
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                        <button
+                          type="button"
+                          disabled={sendingEmailId === del.delegateId}
+                          onClick={async (e) => {
+                            e.stopPropagation();
+                            setSendingEmailId(del.delegateId);
+                            const res = await sendDelegatePassEmail(del.delegateId);
+                            setSendingEmailId(null);
+                            addToast(res.message, res.ok ? 'success' : 'error');
+                          }}
+                          className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50 ${
                             isVerified
                               ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-600 hover:text-white'
                               : 'border-[#E7E0D6] bg-white text-[#57534E] hover:border-[#7B1123] hover:text-[#7B1123]'
                           }`}
                         >
                           <Mail className="h-3 w-3" />
-                          <span>Email Pass</span>
-                        </a>
+                          <span>{sendingEmailId === del.delegateId ? 'Sending...' : 'Email Pass'}</span>
+                        </button>
                         <button
                           type="button"
                           onClick={(e) => {

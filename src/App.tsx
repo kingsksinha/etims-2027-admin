@@ -9,7 +9,7 @@ import {
 import LoginScreen from './components/LoginScreen';
 import DashboardLayout, { type DashboardView } from './components/DashboardLayout';
 import DashboardOverview from './components/DashboardOverview';
-import DelegatesTable, { buildDelegateEmailHref } from './components/DelegatesTable';
+import DelegatesTable from './components/DelegatesTable';
 import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
 import SiteCmsEditor from './components/SiteCmsEditor';
@@ -33,6 +33,7 @@ import {
   logoutAdmin,
   patchDelegateRecord,
   patchSubmissionStatus,
+  sendDelegatePassEmail,
 } from './utils/apiClient';
 import type { AdminUser, AuditLogEntry, ReviewStatus, StoredDelegate, StoredSubmission } from './types';
 
@@ -634,13 +635,18 @@ export default function App() {
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <a
-                href={buildDelegateEmailHref(verifiedBanner, true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white"
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await sendDelegatePassEmail(verifiedBanner.delegateId);
+                  addToast(res.message, res.ok ? 'success' : 'error');
+                  if (res.ok) setVerifiedBanner(null);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
               >
                 <Mail className="h-3.5 w-3.5" />
-                <span>Email Verified Pass</span>
-              </a>
+                <span>Resend Verified Pass</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setVerifiedBanner(null)}

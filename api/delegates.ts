@@ -31,18 +31,23 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
     const resendKey = process.env.RESEND_API_KEY?.trim();
     if (!brevoKey && !resendKey) return false;
 
+    const isVerified = Boolean(delegate.utrVerified);
     const verifiedAtDisplay =
       delegate.utrVerifiedAt ||
-      new Date().toLocaleString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
+      (isVerified
+        ? new Date().toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+          })
+        : 'Pending Finance Verification');
     const receiptNo = `RCPT-${String(delegate.delegateId || 'ETIMS27').replace(/[^A-Z0-9-]/gi, '')}`;
-    const subject = `Official Payment Receipt (${receiptNo}) & Pass Confirmed — ETIMS 2027`;
+    const subject = isVerified
+      ? `Official Payment Receipt (${receiptNo}) & Pass Confirmed — ETIMS 2027`
+      : `Delegate Pass Summary (${delegate.delegateId}) — ETIMS 2027`;
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -80,8 +85,8 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
                     <span style="font-family:Consolas,Monaco,monospace;color:#7B1123;font-weight:700;">${escapeHtml(receiptNo)}</span>
                   </td>
                   <td align="right">
-                    <span style="display:inline-block;background-color:#DCFCE7;color:#166534;border:1px solid #86EFAC;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:0.4px;">
-                      PAID &amp; VERIFIED
+                    <span style="display:inline-block;background-color:${isVerified ? '#DCFCE7' : '#FEF3C7'};color:${isVerified ? '#166534' : '#92400E'};border:1px solid ${isVerified ? '#86EFAC' : '#FCD34D'};border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:0.4px;">
+                      ${isVerified ? 'PAID &amp; VERIFIED' : 'PROVISIONAL &bull; PENDING UTR'}
                     </span>
                   </td>
                 </tr>
@@ -303,6 +308,30 @@ export default async function handler(req: any, res: any) {
         cloudSynced: hasKvConfig(),
         delegate: updated,
         receiptEmailSent,
+      });
+      return;
+    }
+
+    if (req.method === 'POST') {
+      const { action, delegateId } = req.body || {};
+      if (action !== 'email_pass' || !delegateId || typeof delegateId !== 'string') {
+        res.status(400).json({ success: false, message: 'Valid action (email_pass) and delegateId are required.' });
+        return;
+      }
+      const allDelegates = await listKvArray(KV_DELEGATES_KEY);
+      const target = allDelegates.find(
+        (d: any) => String(d?.delegateId || '').trim() === delegateId.trim()
+      );
+      if (!target) {
+        res.status(404).json({ success: false, message: 'Delegate not found.' });
+        return;
+      }
+      const sent = await sendPaymentReceiptEmail(target);
+      res.status(sent ? 200 : 502).json({
+        success: sent,
+        message: sent
+          ? `Official pass & receipt emailed to ${target.email}`
+          : 'Email delivery failed. Check BREVO_API_KEY / sender configuration.',
       });
       return;
     }

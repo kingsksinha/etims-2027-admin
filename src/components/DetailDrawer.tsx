@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   CheckCircle2,
   Clock,
@@ -12,7 +12,8 @@ import {
   UserCheck,
   X,
 } from 'lucide-react';
-import { buildDelegateEmailHref } from './DelegatesTable';
+import { useToast } from '../context/ToastContext';
+import { sendDelegatePassEmail } from '../utils/apiClient';
 import { printDelegatePass, printSubmissionPass } from '../utils/printPass';
 import type { ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
 
@@ -39,6 +40,9 @@ export default function DetailDrawer({
   onToggleUtr,
   onDelete,
 }: DetailDrawerProps) {
+  const { addToast } = useToast();
+  const [sendingEmail, setSendingEmail] = useState(false);
+
   useEffect(() => {
     if (!record) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -437,13 +441,20 @@ export default function DetailDrawer({
                 <Printer className="h-3.5 w-3.5" />
                 <span>Print Pass</span>
               </button>
-              <a
-                href={buildDelegateEmailHref(del, delVerified)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] px-3.5 py-2 text-xs font-bold text-[#1C1917]"
+              <button
+                type="button"
+                disabled={sendingEmail}
+                onClick={async () => {
+                  setSendingEmail(true);
+                  const res = await sendDelegatePassEmail(del.delegateId);
+                  setSendingEmail(false);
+                  addToast(res.message, res.ok ? 'success' : 'error');
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-white hover:border-[#7B1123] hover:text-[#7B1123] disabled:opacity-50 px-3.5 py-2 text-xs font-bold text-[#1C1917] cursor-pointer transition-colors"
               >
                 <Mail className="h-3.5 w-3.5" />
-                <span>Email Pass</span>
-              </a>
+                <span>{sendingEmail ? 'Sending...' : 'Email Pass'}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => onDelete('delegate', del.delegateId, `${del.fullName} (${del.delegateId})`)}

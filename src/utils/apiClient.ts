@@ -64,6 +64,22 @@ export async function patchDelegateRecord(
   return res.ok;
 }
 
+export async function sendDelegatePassEmail(
+  delegateId: string
+): Promise<{ ok: boolean; message: string }> {
+  const res = await guardedFetch('/api/delegates', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'email_pass', delegateId }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok && Boolean(data?.success),
+    message: data?.message || (res.ok ? 'Pass emailed successfully.' : 'Failed to email pass.'),
+  };
+}
+
 export async function fetchCloudSubmissions(): Promise<{
   cloudSynced: boolean;
   submissions: StoredSubmission[];
