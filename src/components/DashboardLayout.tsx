@@ -160,18 +160,18 @@ export default function DashboardLayout({
   const currentMeta = VIEW_META[activeView] || VIEW_META.overview;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-[#5C1324] text-white select-none">
+    <div className="flex h-full flex-col bg-white text-[#1C1917] select-none">
       {/* Crest & Role Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-4">
+      <div className="flex items-center justify-between gap-2 border-b border-[#E7E0D6] px-4 py-4 bg-[#FAF8F5]/60">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7B1123] border border-[#BF982E]/50 text-[#F3D993] shadow-xs">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7B1123] text-[#F3D993] shadow-xs">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <span className="font-heading text-sm font-black tracking-tight text-white block leading-tight">
+            <span className="font-heading text-sm font-black tracking-tight text-[#1C1917] block leading-tight">
               ETIMS 2027
             </span>
-            <span className="inline-flex items-center rounded-md bg-[#BF982E]/20 border border-[#BF982E]/40 px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#F3D993] mt-0.5">
+            <span className="inline-flex items-center rounded-md bg-[#7B1123]/10 border border-[#7B1123]/20 px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#7B1123] mt-0.5">
               {isSuperAdmin ? 'Super Admin' : isReviewer ? 'TPC Reviewer' : 'Faculty Access'}
             </span>
           </div>
@@ -179,7 +179,7 @@ export default function DashboardLayout({
         <button
           type="button"
           onClick={() => setMobileOpen(false)}
-          className="lg:hidden rounded-lg p-1.5 text-white/70 hover:bg-white/10 hover:text-white cursor-pointer"
+          className="lg:hidden rounded-lg p-1.5 text-[#57534E] hover:bg-[#FAF8F5] hover:text-[#1C1917] cursor-pointer"
           aria-label="Close navigation menu"
         >
           <X className="h-4 w-4" />
@@ -188,7 +188,7 @@ export default function DashboardLayout({
 
       {/* Navigation Links */}
       <nav aria-label="Admin sections" className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-        <span className="px-3 pb-1.5 block text-[10px] font-mono font-bold uppercase tracking-wider text-[#F3D993]/70">
+        <span className="px-3 pb-1.5 block text-[10px] font-mono font-bold uppercase tracking-wider text-[#78716C]">
           Workspace
         </span>
         {navItems.map((item) => {
@@ -201,14 +201,14 @@ export default function DashboardLayout({
               onClick={() => handleNavClick(item.id)}
               className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer ${
                 isActive
-                  ? 'bg-white text-[#7B1123] shadow-sm'
-                  : 'text-white/85 hover:bg-white/10 hover:text-white'
+                  ? 'bg-[#7B1123] text-white shadow-sm'
+                  : 'text-[#44403C] hover:bg-[#FAF8F5] hover:text-[#7B1123]'
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <Icon
                   className={`h-4 w-4 shrink-0 ${
-                    isActive ? 'text-[#7B1123]' : 'text-[#F3D993]/80'
+                    isActive ? 'text-[#F3D993]' : 'text-[#78716C]'
                   }`}
                 />
                 <span className="truncate">{item.label}</span>
@@ -219,8 +219,8 @@ export default function DashboardLayout({
                     item.badgeTone === 'amber'
                       ? 'bg-amber-400 text-[#1C1917]'
                       : isActive
-                      ? 'bg-[#7B1123]/10 text-[#7B1123]'
-                      : 'bg-white/15 text-white/90'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-[#FAF8F5] border border-[#E7E0D6] text-[#57534E]'
                   }`}
                 >
                   {item.badge}
@@ -231,29 +231,43 @@ export default function DashboardLayout({
         })}
       </nav>
 
-      {/* Sidebar Footer: KV Pill, Email, Sign Out */}
-      <div className="border-t border-white/10 p-3.5 space-y-3 bg-[#4A0F1D]/60">
+      {/* Sidebar Footer: Event Info, KV Pill, Email, Sign Out */}
+      <div className="border-t border-[#E7E0D6] p-3.5 space-y-3 bg-[#FAF8F5]/70">
+        <div className="rounded-xl border border-[#BF982E]/35 bg-white px-3 py-2">
+          <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-[#7B1123]">
+            NSIT Bihta, Patna
+          </span>
+          <span className="block text-[11px] font-medium text-[#57534E]">
+            23–24 July 2027 &bull; Physical
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 border border-white/15 px-2.5 py-0.5 text-[10px] font-mono font-bold text-white/90">
-            <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E7E0D6] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#1C1917]">
+            <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-500' : 'bg-amber-400'}`} />
             <span>{cloudSynced ? 'KV Live' : 'Local Mode'}</span>
           </span>
           <KvUsageBadge stats={usageStats} />
         </div>
 
-        <div className="rounded-xl bg-white/5 border border-white/10 px-3 py-2">
-          <span className="block text-[9px] font-mono uppercase tracking-wider text-white/60">
-            Signed in as
-          </span>
-          <span className="block text-[11px] font-semibold text-white truncate" title={userEmail}>
-            {userEmail}
-          </span>
+        <div className="flex items-center gap-2.5 rounded-xl bg-white border border-[#E7E0D6] px-3 py-2">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7B1123]/10 text-[#7B1123] font-heading text-xs font-black uppercase">
+            {userEmail.slice(0, 1)}
+          </div>
+          <div className="min-w-0">
+            <span className="block text-[9px] font-mono uppercase tracking-wider text-[#78716C]">
+              Signed in as
+            </span>
+            <span className="block text-[11px] font-semibold text-[#1C1917] truncate" title={userEmail}>
+              {userEmail}
+            </span>
+          </div>
         </div>
 
         <button
           type="button"
           onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 hover:bg-red-600 hover:border-red-500 px-3 py-2 text-xs font-bold text-white transition-colors cursor-pointer"
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E7E0D6] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 px-3 py-2 text-xs font-bold text-[#57534E] transition-colors cursor-pointer"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>Sign Out</span>
@@ -265,7 +279,7 @@ export default function DashboardLayout({
   return (
     <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917] flex">
       {/* Desktop Fixed Sidebar (240px) */}
-      <aside className="hidden lg:block fixed inset-y-0 left-0 z-30 w-60 border-r border-[#4A0F1D]">
+      <aside className="hidden lg:block fixed inset-y-0 left-0 z-30 w-60 border-r border-[#E7E0D6] bg-white">
         {sidebarContent}
       </aside>
 
