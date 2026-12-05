@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { CONVENOR } from '../utils/constants';
 import { printDelegatePass } from '../utils/printPass';
 import { normalizeUtr } from '../utils/utrDedup';
@@ -45,12 +45,13 @@ export function buildDelegateEmailHref(del: StoredDelegate, isVerified: boolean)
   return `mailto:${encodeURIComponent(del.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-type DelegateFilter = 'All' | 'Verified' | 'Pending UTR';
+type DelegateFilter = 'All' | 'Verified' | 'Pending UTR' | 'Email Verified';
 
 const DELEGATE_FILTERS: { label: DelegateFilter; param: string }[] = [
   { label: 'All', param: 'all' },
   { label: 'Verified', param: 'verified' },
   { label: 'Pending UTR', param: 'pending' },
+  { label: 'Email Verified', param: 'email-verified' },
 ];
 
 function getInitialDelegateFilter(): DelegateFilter {
@@ -99,11 +100,18 @@ export default function DelegatesTable({
   const counts = useMemo(() => {
     let verified = 0;
     let pending = 0;
+    let emailVerified = 0;
     for (const d of delegates) {
       if (d.utrVerified) verified += 1;
       else pending += 1;
+      if (d.emailVerified) emailVerified += 1;
     }
-    return { All: delegates.length, Verified: verified, 'Pending UTR': pending };
+    return {
+      All: delegates.length,
+      Verified: verified,
+      'Pending UTR': pending,
+      'Email Verified': emailVerified,
+    };
   }, [delegates]);
 
   const filtered = useMemo(() => {
@@ -112,6 +120,7 @@ export default function DelegatesTable({
       const isVerified = Boolean(d.utrVerified);
       if (activeFilter === 'Verified' && !isVerified) return false;
       if (activeFilter === 'Pending UTR' && isVerified) return false;
+      if (activeFilter === 'Email Verified' && !d.emailVerified) return false;
       if (!q) return true;
       return (
         d.delegateId.toLowerCase().includes(q) ||
@@ -188,6 +197,7 @@ export default function DelegatesTable({
               </th>
               <th className="px-4 py-3">Delegate ID</th>
               <th className="px-4 py-3">Delegate &amp; Institution</th>
+              <th className="px-4 py-3">Email OTP</th>
               <th className="px-4 py-3">Category &amp; Fee</th>
               <th className="px-4 py-3">UTR / Payment Check</th>
               <th className="px-5 py-3 text-right">Actions</th>
@@ -196,7 +206,7 @@ export default function DelegatesTable({
           <tbody className="divide-y divide-[#E7E0D6]">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-5 py-8 text-center text-xs text-[#57534E]">
+                <td colSpan={7} className="px-5 py-8 text-center text-xs text-[#57534E]">
                   No delegate registrations match your filter.
                 </td>
               </tr>
@@ -233,6 +243,24 @@ export default function DelegatesTable({
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-[#1C1917]">{del.fullName}</div>
                       <div className="text-[11px] text-[#57534E]">{del.institution}</div>
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      {del.emailVerified ? (
+                        <span
+                          title={del.emailVerifiedAt ? `Verified at ${del.emailVerifiedAt}` : 'Email OTP verified'}
+                          className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-mono font-bold text-emerald-700"
+                        >
+                          <ShieldCheck className="h-3 w-3" />
+                          <span>Verified</span>
+                        </span>
+                      ) : (
+                        <span
+                          title="Pre-OTP record"
+                          className="inline-flex items-center gap-1 rounded-full bg-zinc-100 border border-zinc-200 px-2.5 py-0.5 text-[10px] font-mono font-bold text-zinc-500"
+                        >
+                          <span>Legacy</span>
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-[#1C1917]">{del.feeAmount}</div>

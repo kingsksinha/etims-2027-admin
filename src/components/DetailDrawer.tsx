@@ -7,6 +7,7 @@ import {
   FileText,
   Mail,
   Printer,
+  ShieldCheck,
   Trash2,
   UserCheck,
   X,
@@ -190,8 +191,26 @@ export default function DetailDrawer({
               </div>
 
               <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 space-y-2">
-                <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
-                  Contact &amp; Affiliation
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
+                    Contact &amp; Affiliation
+                  </span>
+                  {del.emailVerified ? (
+                    <span
+                      title={del.emailVerifiedAt ? `Verified at ${del.emailVerifiedAt}` : 'Email OTP verified'}
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-mono font-bold text-emerald-700"
+                    >
+                      <ShieldCheck className="h-3 w-3" />
+                      <span>Email Verified</span>
+                    </span>
+                  ) : (
+                    <span
+                      title="Pre-OTP record"
+                      className="inline-flex items-center rounded-full bg-zinc-100 border border-zinc-200 px-2 py-0.5 text-[10px] font-mono font-bold text-zinc-500"
+                    >
+                      Pre-OTP record
+                    </span>
+                  )}
                 </div>
                 <div className="font-semibold text-[#1C1917]">{del.institution}</div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1">
@@ -203,6 +222,11 @@ export default function DetailDrawer({
                   </a>
                   {del.phone && <span className="text-[#57534E] font-mono">{del.phone}</span>}
                 </div>
+                {del.emailVerifiedAt && (
+                  <div className="text-[10px] font-mono text-emerald-700 pt-0.5">
+                    Email verified at: {del.emailVerifiedAt}
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl border border-[#E7E0D6] bg-white p-4 space-y-2.5">

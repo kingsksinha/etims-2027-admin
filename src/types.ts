@@ -32,6 +32,8 @@ export interface StoredDelegate {
   registeredAt: string;
   utrVerified?: boolean;
   utrVerifiedAt?: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string;
   checkedInDay1?: boolean;
   checkedInDay2?: boolean;
   checkedInAt?: string;
