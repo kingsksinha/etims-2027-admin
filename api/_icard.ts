@@ -106,33 +106,59 @@ export async function buildDelegateICardPdfBase64(
     `ETIMS 2027 | PASS: ${delegateId} | Name: ${fullName} | Tier: ${badge} (${delegate?.feeAmount || ''}) | Org: ${institution} | Status: VERIFIED | NSIT Bihta (23-24 Jul 2027)`
   );
 
-  // Page top note
+  // Page top print instruction
   drawCenteredText(
     page,
-    'ETIMS 2027 OFFICIAL DELEGATE CREDENTIAL (PRINT & BRING TO CONFERENCE)',
+    'ETIMS 2027 OFFICIAL DELEGATE CREDENTIAL  •  PRINT ON A4 AT 100% SCALE',
     297.64,
-    792,
+    796,
     fontMonoBold,
     9,
     C.maroonBright
   );
 
-  // Card dimensions centered on A4
+  // Card dimensions centered in upper-middle of A4 with generous cut spacing
   const cardW = 280;
   const cardH = 432;
   const cardX = (595.28 - cardW) / 2;
-  const cardY = 330;
+  const cardY = 316;
   const centerX = cardX + cardW / 2;
+  const cutPad = 14;
+  const cutX = cardX - cutPad;
+  const cutY = cardY - cutPad;
+  const cutW = cardW + cutPad * 2;
+  const cutH = cardH + cutPad * 2;
 
-  // Outer cut-guide box
+  // Outer dashed cut-guide box with 14pt spacing around card
   page.drawRectangle({
-    x: cardX - 8,
-    y: cardY - 8,
-    width: cardW + 16,
-    height: cardH + 16,
-    borderColor: C.warmBorder,
-    borderWidth: 1,
-    borderDashArray: [4, 4],
+    x: cutX,
+    y: cutY,
+    width: cutW,
+    height: cutH,
+    borderColor: C.muted,
+    borderWidth: 0.9,
+    borderDashArray: [5, 4],
+  });
+
+  // Corner crop marks (L-shaped print registration marks)
+  const tick = 10;
+  const corners: Array<[number, number, number, number]> = [
+    [cutX, cutY + cutH, 1, -1],
+    [cutX + cutW, cutY + cutH, -1, -1],
+    [cutX, cutY, 1, 1],
+    [cutX + cutW, cutY, -1, 1],
+  ];
+  for (const [cx, cy, dx, dy] of corners) {
+    page.drawLine({ start: { x: cx - dx * 6, y: cy }, end: { x: cx + dx * tick, y: cy }, color: C.maroonBright, thickness: 1 });
+    page.drawLine({ start: { x: cx, y: cy - dy * 6 }, end: { x: cx, y: cy + dy * tick }, color: C.maroonBright, thickness: 1 });
+  }
+
+  page.drawText('CUT ALONG DOTTED LINE', {
+    x: cutX + 6,
+    y: cutY + cutH + 5,
+    font: fontMonoBold,
+    size: 7,
+    color: C.muted,
   });
 
   // Main Cream Card Body + Gold Outer Border
@@ -444,12 +470,54 @@ export async function buildDelegateICardPdfBase64(
     }
   }
 
+  // Step-by-step A4 Cutting & Venue Instructions Box below the card
+  const guideX = 72;
+  const guideW = 451.28;
+  const guideH = 128;
+  const guideY = 148;
+  page.drawRectangle({
+    x: guideX,
+    y: guideY,
+    width: guideW,
+    height: guideH,
+    color: C.cream,
+    borderColor: C.gold,
+    borderWidth: 1.2,
+  });
+  page.drawRectangle({
+    x: guideX,
+    y: guideY + guideH - 22,
+    width: guideW,
+    height: 22,
+    color: C.maroon,
+  });
+  page.drawText('HOW TO PRINT, CUT & USE YOUR I-CARD (A4 SHEET)', {
+    x: guideX + 14,
+    y: guideY + guideH - 15,
+    font: fontMonoBold,
+    size: 8.5,
+    color: C.goldSoft,
+  });
+
+  const steps: Array<[string, string]> = [
+    ['1. PRINT AT 100%:', 'Print this A4 sheet at Actual Size (100% scale) on plain or thick 180-250 GSM paper.'],
+    ['2. CUT CAREFULLY:', 'Cut along the outer dotted border (or trim neatly along the gold edge using the corner marks).'],
+    ['3. PUNCH / POUCH:', 'Punch the top slot for a lanyard or place the trimmed I-Card inside a standard badge holder.'],
+    ['4. BRING TO VENUE:', 'Carry this printed I-Card to the NSIT Registration Desk on 23-24 July 2027 for QR check-in.'],
+  ];
+  let stepY = guideY + guideH - 40;
+  for (const [label, desc] of steps) {
+    page.drawText(label, { x: guideX + 14, y: stepY, font: fontMonoBold, size: 8, color: C.maroonBright });
+    page.drawText(desc, { x: guideX + 112, y: stepY, font: fontSans, size: 8.2, color: C.ink });
+    stepY -= 21;
+  }
+
   // Bottom A4 instruction footer
   drawCenteredText(
     page,
     'Venue: Netaji Subhas Institute of Technology (NSIT), Amhara, Bihta, Patna  •  etims2027@nsiterp.in',
     297.64,
-    292,
+    112,
     fontSans,
     8.5,
     C.muted
