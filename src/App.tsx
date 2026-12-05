@@ -18,6 +18,7 @@ import LoginScreen from './components/LoginScreen';
 import DelegatesTable, { buildDelegateEmailHref } from './components/DelegatesTable';
 import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
+import SiteCmsEditor from './components/SiteCmsEditor';
 import AuditLogPanel from './components/AuditLogPanel';
 import DetailDrawer from './components/DetailDrawer';
 import RevenueAnalytics from './components/RevenueAnalytics';
@@ -109,7 +110,7 @@ export default function App() {
   const { addToast } = useToast();
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [activeTab, setActiveTab] = useState<'delegates' | 'submissions' | 'checkin'>('delegates');
+  const [activeTab, setActiveTab] = useState<'delegates' | 'submissions' | 'checkin' | 'cms'>('delegates');
 
   const [delegates, setDelegates] = useState<StoredDelegate[]>([]);
   const [submissions, setSubmissions] = useState<StoredSubmission[]>([]);
@@ -334,7 +335,7 @@ export default function App() {
     }
   };
 
-  const handleTabChange = (tab: 'delegates' | 'submissions' | 'checkin') => {
+  const handleTabChange = (tab: 'delegates' | 'submissions' | 'checkin' | 'cms') => {
     setActiveTab(tab);
     setSelectedIds(new Set());
     const url = new URL(window.location.href);
@@ -883,6 +884,19 @@ export default function App() {
                 Event-Day QR Check-In
               </button>
             )}
+            {!isReviewer && (
+              <button
+                type="button"
+                onClick={() => handleTabChange('cms')}
+                className={`rounded-xl px-4 py-2 text-xs font-bold cursor-pointer transition-all ${
+                  activeTab === 'cms'
+                    ? 'bg-[#7B1123] text-white shadow-xs'
+                    : 'bg-white border border-[#E7E0D6] text-[#57534E]'
+                }`}
+              >
+                Website CMS
+              </button>
+            )}
           </div>
 
           {activeTab === 'delegates' && (
@@ -925,11 +939,19 @@ export default function App() {
           {activeTab === 'checkin' && (
             <CheckInScanner delegates={delegates} onCheckIn={handleCheckIn} />
           )}
+          {activeTab === 'cms' && (
+            <SiteCmsEditor
+              onToast={addToast}
+              onAuditRefresh={() => {
+                void fetchAuditLog().then(setAuditEntries);
+              }}
+            />
+          )}
         </div>
       </div>
 
       {/* Fixed Bottom Bulk Action Bar */}
-      {selectedIds.size > 0 && activeTab !== 'checkin' && (
+      {selectedIds.size > 0 && activeTab !== 'checkin' && activeTab !== 'cms' && (
         <div className="fixed bottom-0 inset-x-0 z-40 flex justify-center pointer-events-none sm:px-4">
           <div
             role="region"

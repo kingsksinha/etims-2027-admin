@@ -5,6 +5,7 @@ export const KV_DELEGATES_KEY = 'etims2027:delegates';
 export const KV_SUBMISSIONS_KEY = 'etims2027:submissions';
 export const KV_AUDIT_KEY = 'etims2027:audit_log';
 export const KV_REVIEWER_AUDIT_KEY = 'etims2027:reviewer_audit_log';
+export const KV_SITE_CONFIG_KEY = 'etims2027:site_config';
 
 export function isProductionEnv(): boolean {
   return process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL);
@@ -322,11 +323,28 @@ export async function appendKvAuditEntry(
   return next;
 }
 
+const LOCAL_OBJECT_STORE = new Map<string, any>();
+
 export async function getKvObject(kvKey: string): Promise<any | null> {
-  if (!hasKvConfig()) return null;
+  if (!hasKvConfig()) {
+    return !isProductionEnv() ? (LOCAL_OBJECT_STORE.get(kvKey) ?? null) : null;
+  }
   const data = await kvRequest(`/get/${encodeURIComponent(kvKey)}`);
   if (!data?.result) return null;
   return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+}
+
+export async function setKvObject(kvKey: string, value: any): Promise<void> {
+  if (!hasKvConfig()) {
+    if (!isProductionEnv()) {
+      LOCAL_OBJECT_STORE.set(kvKey, value);
+    }
+    return;
+  }
+  await kvRequest(`/set/${encodeURIComponent(kvKey)}`, {
+    method: 'POST',
+    body: JSON.stringify(value),
+  });
 }
 
 export async function deleteKvItem(
