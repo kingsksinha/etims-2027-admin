@@ -1,6 +1,7 @@
 import {
   deleteKvItem,
   deleteKvKey,
+  getKvValue,
   getSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
@@ -8,6 +9,7 @@ import {
   patchKvItem,
   setAdminCors,
 } from './_utils.js';
+import { buildDelegateICardHtml } from './_icard.js';
 
 function escapeHtml(val: unknown): string {
   return String(val ?? '')
@@ -175,6 +177,11 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
                 <tr>
                   <td style="padding:12px 16px;font-size:13px;line-height:1.55;color:#44403C;">
                     <strong style="color:#7B1123;">Conference Check-In &amp; Next Steps:</strong><br />
+                    &bull; ${
+                      isVerified
+                        ? 'Your personalized <strong>Official Delegate I-Card</strong> (with your photo &amp; QR code) is attached to this email — open it in any browser to print or save as PDF, and make sure to bring a printed copy to the conference.'
+                        : 'Once your UTR is verified by the Finance Desk, your Official Delegate I-Card will be emailed to you automatically.'
+                    }<br />
                     &bull; Present your Pass ID (<strong>${escapeHtml(delegate.delegateId)}</strong>) at the NSIT Registration Desk on <strong>23–24 July 2027</strong>.<br />
                     &bull; Submitting a research paper? Use this same Delegate Pass ID on the submission portal.<br />
                     &bull; Venue: Netaji Subhas Institute of Technology (NSIT), Amhara, Bihta, Patna, Bihar.
@@ -211,6 +218,17 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
 </body>
 </html>`;
 
+    let icardAttachmentName = '';
+    let icardAttachmentBase64 = '';
+    if (isVerified) {
+      const photoDoc = await getKvValue<{ photoDataUrl?: string }>(
+        `etims2027:delegate_photo:${String(delegate.delegateId || '').trim()}`
+      );
+      const icardHtml = buildDelegateICardHtml(delegate, photoDoc?.photoDataUrl);
+      icardAttachmentName = `ETIMS2027_ICard_${String(delegate.delegateId || 'Pass').replace(/[^A-Z0-9-]/gi, '')}.html`;
+      icardAttachmentBase64 = Buffer.from(icardHtml, 'utf8').toString('base64');
+    }
+
     const signal = AbortSignal.timeout(4000);
     if (brevoKey) {
       const senderRaw =
@@ -225,6 +243,9 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
           to: [{ email: toEmail }],
           subject,
           htmlContent: html,
+          ...(icardAttachmentBase64
+            ? { attachment: [{ name: icardAttachmentName, content: icardAttachmentBase64 }] }
+            : {}),
         }),
         signal,
       });
@@ -235,7 +256,15 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
     const mailRes = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from: fromEmail, to: [toEmail], subject, html }),
+      body: JSON.stringify({
+        from: fromEmail,
+        to: [toEmail],
+        subject,
+        html,
+        ...(icardAttachmentBase64
+          ? { attachments: [{ filename: icardAttachmentName, content: icardAttachmentBase64 }] }
+          : {}),
+      }),
       signal,
     });
     return mailRes.ok;
@@ -344,6 +373,7 @@ export default async function handler(req: any, res: any) {
       }
       const deleted = await deleteKvItem(KV_DELEGATES_KEY, 'delegateId', delegateId);
       await deleteKvKey(`etims2027:payment_proof:${delegateId}`);
+      await deleteKvKey(`etims2027:delegate_photo:${delegateId}`);
       res.status(200).json({ success: true, cloudSynced: hasKvConfig(), deleted });
       return;
     }

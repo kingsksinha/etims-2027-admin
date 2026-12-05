@@ -232,6 +232,24 @@ async function kvRequest(path: string, init?: { method?: string; body?: string }
   return res.json();
 }
 
+export async function getKvValue<T = any>(key: string): Promise<T | null> {
+  if (!hasKvConfig()) return null;
+  try {
+    const data = await kvRequest(`/get/${encodeURIComponent(key)}`);
+    if (!data?.result) return null;
+    if (typeof data.result === 'string') {
+      try {
+        return JSON.parse(data.result) as T;
+      } catch {
+        return data.result as unknown as T;
+      }
+    }
+    return data.result as T;
+  } catch {
+    return null;
+  }
+}
+
 const LOCAL_RATE_LIMIT = new Map<string, { count: number; resetAt: number }>();
 
 export async function checkLoginRateLimit(ip: string): Promise<{ allowed: boolean; retryAfterSec?: number }> {
