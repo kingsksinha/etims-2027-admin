@@ -378,6 +378,11 @@ export async function buildDelegateICardPdfBase64(
       borderWidth: 1,
     });
     drawCenteredText(page, 'PHOTO', centerX, photoY + photoSize / 2 - 4, fontMonoBold, 9, C.muted);
+  } else {
+    drawRoundedBox(page, photoX - 4, photoY - 4, photoSize + 8, photoSize + 8, 13, 13, {
+      borderColor: C.gold,
+      borderWidth: 2,
+    });
   }
 
   // Rounded Dark Maroon Category Pill
