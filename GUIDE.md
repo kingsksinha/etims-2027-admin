@@ -15,7 +15,8 @@ You do **not** need GitHub, Vercel, or any coding tools for daily conference wor
 * **Shared Computers:** Always click **Sign Out** in the top-right corner when leaving a shared desk computer.
 
 ### 2. Verifying Delegate Payments (Finance Desk)
-1. Open the **Delegates & Finance** tab and click the **`Pending UTR`** filter chip.
+1. Open the **Delegates & Finance** tab and use the **`Pending UTR`**, **`Verified UTR`**, or **`Email Verified`** filter chips.
+   * **Email OTP Column:** Shows a green **`Verified`** shield badge for delegates who completed Email OTP verification (with the `emailVerifiedAt` timestamp in the Detail Drawer and **`Email Verified`** column in Finance CSV), or a gray **`Legacy`** badge (`Pre-OTP record` tooltip) for older records.
 2. Cross-check the 12-character **UTR / Reference Number** against the NSIT bank statement.
    * **Duplicate UTR Warning (⚠️):** If two delegates submit the same UTR number, the row turns light amber and shows a **⚠️** icon. Hover over the icon (or click the row) to see which Delegate IDs share that UTR before approving.
 3. Click **`Pending Check`** on a single row to mark it **`UTR Verified`**.
@@ -28,8 +29,8 @@ You do **not** need GitHub, Vercel, or any coding tools for daily conference wor
 3. Click a manuscript's status pill to cycle **Submitted → Under Review → Accepted**, or select multiple rows and click **`Mark Under Review`** / **`Accept Selected`** in the bottom bar.
 
 ### 4. Event-Day Registration Desk (QR Check-In)
-1. Open the **Event-Day QR Check-In** tab on a laptop or tablet at the venue desk.
-2. Search or scan a delegate's Pass ID to mark **Day 1** and **Day 2** attendance.
+1. Open the **Event-Day QR Check-In** tab on a laptop, tablet, or phone at the venue desk.
+2. Click **Scan with Camera** to scan the delegate pass QR code directly using the device camera, or paste/type the **Pass ID** (`ETIMS27-...`) / **12-character UTR**, then mark **Day 1** and **Day 2** attendance.
 
 ### 5. Excel Reports & Activity Audit Trail
 * **Export CSV:** Click **`Manuscripts CSV`** or **`Finance CSV`** at the top for the full dataset, or select specific rows and click **`Export Selected CSV`**.

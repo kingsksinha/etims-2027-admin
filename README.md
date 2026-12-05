@@ -4,7 +4,7 @@ Dedicated administrative & peer-review console for **ETIMS 2027 (NSIT Bihta, Pat
 
 ## Key Features
 - **Role-Based JWT Auth (`/api/auth`):** `HS256` signed `HttpOnly; SameSite=Strict; Secure` cookie sessions with constant-time comparison (`crypto.timingSafeEqual`) and IP login rate-limiting (`429` after 10 failed attempts / 15 min).
-  - **Secretariat & Finance Admin (`ADMIN_EMAIL`):** Sees **Delegates & Finance**, **Revenue Analytics**, **Duplicate UTR Detection (⚠️)**, **Event-Day QR Check-In**, **Finance CSV**, and **Activity Audit Trail** (`etims2027:audit_log`).
+  - **Secretariat & Finance Admin (`ADMIN_EMAIL`):** Sees **Delegates & Finance**, **Email OTP Verification Status** (`emailVerified` badge, filter chip, `emailVerifiedAt` timestamp, CSV column), **Revenue Analytics**, **Duplicate UTR Detection (⚠️)**, **Event-Day QR Check-In** (with live **Scan with Camera** via `jsqr` + manual Pass ID/UTR input), **Finance CSV**, and **Activity Audit Trail** (`etims2027:audit_log`).
   - **TPC Manuscript Reviewer (`REVIEWER_EMAIL`):** Sees **only** **Manuscripts**, **Track Breakdown (T1–T8)**, **Detail Drawer** (abstract + uploaded PDF viewer/download via `/api/file`), **Manuscripts CSV**, and **Reviewer Audit Trail** (`etims2027:reviewer_audit_log`). Blocked (`403`) from delegate/finance APIs.
 - **Bulk Actions, Smart Filters & Optimistic UI:** Multi-select bulk updates (`Promise.allSettled`), single/bulk record deletion with confirmation modal, URL-synced filter chips, and `structuredClone` snapshot rollback with toast feedback.
 - **Quota Protection:** Zero background polling, `guardedFetch` (2s dedup, 8s timeout, backoff, 30s circuit breaker), and a header **KV Usage Safety Indicator**.
