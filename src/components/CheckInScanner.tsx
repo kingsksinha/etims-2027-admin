@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { QrCode, CheckCircle2, AlertCircle, UserCheck, Camera, X } from 'lucide-react';
+import { QrCode, CheckCircle2, AlertCircle, UserCheck, Camera, X, ImageUp } from 'lucide-react';
 import jsQR from 'jsqr';
 import type { StoredDelegate } from '../types';
 
@@ -15,6 +15,7 @@ export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerP
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number | null>(null);
 
@@ -34,6 +35,64 @@ export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerP
   }, []);
 
   useEffect(() => {
+    if (!cameraOpen || !streamRef.current) return;
+    let cancelled = false;
+    const video = videoRef.current;
+    const stream = streamRef.current;
+    if (!video) return;
+
+    video.srcObject = stream;
+
+    const scanLoop = () => {
+      if (cancelled) return;
+      const v = videoRef.current;
+      const canvas = canvasRef.current;
+      if (!v || !canvas || !streamRef.current) return;
+
+      if (v.readyState >= v.HAVE_CURRENT_DATA && v.videoWidth > 0 && v.videoHeight > 0) {
+        canvas.width = v.videoWidth;
+        canvas.height = v.videoHeight;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (ctx) {
+          ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const code = jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: 'attemptBoth',
+          });
+          if (code?.data) {
+            setScanInput(code.data);
+            stopCamera();
+            return;
+          }
+        }
+      }
+      rafRef.current = requestAnimationFrame(scanLoop);
+    };
+
+    void video
+      .play()
+      .then(() => {
+        if (!cancelled) {
+          rafRef.current = requestAnimationFrame(scanLoop);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setCameraError('Unable to start camera preview. Please allow camera access.');
+          stopCamera();
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      if (rafRef.current !== null) {
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [cameraOpen, stopCamera]);
+
+  useEffect(() => {
     return () => {
       stopCamera();
     };
@@ -42,57 +101,52 @@ export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerP
   const startCamera = async () => {
     setCameraError(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCameraError('Camera API is not supported in this browser. Please paste or type the Pass ID.');
+      setCameraError('Camera API is not supported in this browser. Please upload a QR image or paste the Pass ID.');
       return;
     }
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: { ideal: 'environment' } },
+        audio: false,
       });
       streamRef.current = stream;
       setCameraOpen(true);
-
-      const scanLoop = () => {
-        const video = videoRef.current;
-        const canvas = canvasRef.current;
-        if (!video || !canvas || !streamRef.current) return;
-
-        if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0) {
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          const ctx = canvas.getContext('2d', { willReadFrequently: true });
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height, {
-              inversionAttempts: 'dontInvert',
-            });
-            if (code?.data) {
-              setScanInput(code.data);
-              stopCamera();
-              return;
-            }
-          }
-        }
-        rafRef.current = requestAnimationFrame(scanLoop);
-      };
-
-      requestAnimationFrame(() => {
-        const video = videoRef.current;
-        if (!video) return;
-        video.srcObject = stream;
-        void video.play().then(() => {
-          rafRef.current = requestAnimationFrame(scanLoop);
-        }).catch(() => {
-          setCameraError('Unable to start camera preview. Please allow camera access.');
-          stopCamera();
-        });
-      });
     } catch {
-      setCameraError('Camera permission denied or no camera detected. You can still paste or type the Pass ID.');
+      setCameraError('Camera permission denied or no camera detected. You can upload a QR image or paste the Pass ID.');
       stopCamera();
     }
+  };
+
+  const handleQrImageUpload = (file: File | undefined) => {
+    if (!file) return;
+    setCameraError(null);
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.drawImage(img, 0, 0);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: 'attemptBoth',
+        });
+        if (code?.data) {
+          setScanInput(code.data);
+        } else {
+          setCameraError('No QR code detected in that image. Please try a clearer screenshot or paste the Pass ID.');
+        }
+      }
+      URL.revokeObjectURL(url);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      setCameraError('Unable to read image file.');
+    };
+    img.src = url;
   };
 
   // Extract Pass ID whether volunteer enters raw ID or pastes scanned QR payload text
@@ -174,6 +228,25 @@ export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerP
               </>
             )}
           </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              handleQrImageUpload(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-3 text-xs font-mono font-bold bg-[#FAF8F5] text-[#1C1917] border border-[#E7E0D6] hover:border-[#7B1123] transition-all cursor-pointer shrink-0"
+            title="Upload QR code screenshot or photo"
+          >
+            <ImageUp className="h-4 w-4 text-[#7B1123]" />
+            <span>Upload QR</span>
+          </button>
         </div>
 
         {cameraError && (
@@ -187,9 +260,10 @@ export default function CheckInScanner({ delegates, onCheckIn }: CheckInScannerP
           <div className="relative overflow-hidden rounded-2xl border-2 border-[#7B1123]/40 bg-black">
             <video
               ref={videoRef}
+              autoPlay
               playsInline
               muted
-              className="w-full max-h-72 object-cover"
+              className="w-full min-h-[240px] max-h-72 object-cover"
             />
             <canvas ref={canvasRef} className="hidden" />
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
