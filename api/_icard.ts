@@ -20,22 +20,65 @@ function hexRgb(hex: string) {
 }
 
 const C = {
-  maroonDark: hexRgb('520A17'),
+  maroonDark: hexRgb('4E0916'),
   maroon: hexRgb('680E1E'),
   maroonBright: hexRgb('7B1123'),
   gold: hexRgb('BF982E'),
-  goldLight: hexRgb('E8CC7A'),
+  goldLight: hexRgb('E5C56B'),
   goldSoft: hexRgb('F3D993'),
   goldBorder: hexRgb('9F7B1E'),
   cream: hexRgb('FAF8F5'),
-  warmBorder: hexRgb('E7E0D6'),
+  warmBorder: hexRgb('E2D9CC'),
   ink: hexRgb('1C1917'),
   muted: hexRgb('57534E'),
   white: hexRgb('FFFFFF'),
-  greenBg: hexRgb('ECFDF5'),
-  greenBorder: hexRgb('6EE7B7'),
-  greenText: hexRgb('065F46'),
+  greenSolid: hexRgb('15803D'),
 };
+
+/**
+ * Builds an SVG rounded-rect path in SVG coordinates (0,0 top-left, +y down).
+ */
+function roundedRectSvg(w: number, h: number, rTop: number, rBottom = rTop): string {
+  const rt = Math.min(rTop, w / 2, h / 2);
+  const rb = Math.min(rBottom, w / 2, h / 2);
+  return [
+    `M ${rt} 0`,
+    `L ${w - rt} 0`,
+    `Q ${w} 0 ${w} ${rt}`,
+    `L ${w} ${h - rb}`,
+    `Q ${w} ${h} ${w - rb} ${h}`,
+    `L ${rb} ${h}`,
+    `Q 0 ${h} 0 ${h - rb}`,
+    `L 0 ${rt}`,
+    `Q 0 0 ${rt} 0`,
+    'Z',
+  ].join(' ');
+}
+
+function drawRoundedBox(
+  page: PDFPage,
+  x: number,
+  yBottom: number,
+  w: number,
+  h: number,
+  rTop: number,
+  rBottom: number,
+  opts: {
+    color?: ReturnType<typeof rgb>;
+    borderColor?: ReturnType<typeof rgb>;
+    borderWidth?: number;
+    opacity?: number;
+  }
+) {
+  page.drawSvgPath(roundedRectSvg(w, h, rTop, rBottom), {
+    x,
+    y: yBottom + h,
+    color: opts.color,
+    borderColor: opts.borderColor,
+    borderWidth: opts.borderWidth,
+    opacity: opts.opacity,
+  });
+}
 
 function drawCenteredText(
   page: PDFPage,
@@ -118,10 +161,10 @@ export async function buildDelegateICardPdfBase64(
   );
 
   // Card dimensions centered in upper-middle of A4 with generous cut spacing
-  const cardW = 280;
-  const cardH = 432;
+  const cardW = 284;
+  const cardH = 442;
   const cardX = (595.28 - cardW) / 2;
-  const cardY = 316;
+  const cardY = 308;
   const centerX = cardX + cardW / 2;
   const cutPad = 14;
   const cutX = cardX - cutPad;
@@ -140,7 +183,7 @@ export async function buildDelegateICardPdfBase64(
     borderDashArray: [5, 4],
   });
 
-  // Corner crop marks (L-shaped print registration marks)
+  // Corner crop marks
   const tick = 10;
   const corners: Array<[number, number, number, number]> = [
     [cutX, cutY + cutH, 1, -1],
@@ -152,7 +195,6 @@ export async function buildDelegateICardPdfBase64(
     page.drawLine({ start: { x: cx - dx * 6, y: cy }, end: { x: cx + dx * tick, y: cy }, color: C.maroonBright, thickness: 1 });
     page.drawLine({ start: { x: cx, y: cy - dy * 6 }, end: { x: cx, y: cy + dy * tick }, color: C.maroonBright, thickness: 1 });
   }
-
   page.drawText('CUT ALONG DOTTED LINE', {
     x: cutX + 6,
     y: cutY + cutH + 5,
@@ -161,67 +203,81 @@ export async function buildDelegateICardPdfBase64(
     color: C.muted,
   });
 
-  // Main Cream Card Body + Gold Outer Border
-  page.drawRectangle({
-    x: cardX,
-    y: cardY,
-    width: cardW,
-    height: cardH,
+  // Main Cream Rounded Card Body
+  drawRoundedBox(page, cardX, cardY, cardW, cardH, 18, 18, {
     color: C.cream,
     borderColor: C.gold,
     borderWidth: 2,
   });
 
-  // Maroon Header (top 94pt)
+  // Sweeping architectural curves on cream body (clipped visually inside card margins)
+  page.drawSvgPath('M 0 35 C 58 88 58 190 0 245', {
+    x: cardX + 2,
+    y: cardY + cardH - 125,
+    borderColor: C.gold,
+    borderWidth: 0.9,
+    opacity: 0.35,
+  });
+  page.drawSvgPath('M 0 58 C 44 102 44 176 0 220', {
+    x: cardX + 2,
+    y: cardY + cardH - 125,
+    borderColor: C.maroonBright,
+    borderWidth: 0.7,
+    opacity: 0.18,
+  });
+  page.drawSvgPath('M 60 25 C 2 85 2 190 60 250', {
+    x: cardX + cardW - 62,
+    y: cardY + cardH - 125,
+    borderColor: C.gold,
+    borderWidth: 0.9,
+    opacity: 0.35,
+  });
+  page.drawSvgPath('M 60 48 C 16 98 16 178 60 228', {
+    x: cardX + cardW - 62,
+    y: cardY + cardH - 125,
+    borderColor: C.maroonBright,
+    borderWidth: 0.7,
+    opacity: 0.18,
+  });
+
+  // Rounded Maroon Header (top 94pt)
   const hdrH = 94;
   const hdrY = cardY + cardH - hdrH;
-  page.drawRectangle({
-    x: cardX,
-    y: hdrY,
-    width: cardW,
-    height: hdrH,
+  drawRoundedBox(page, cardX, hdrY, cardW, hdrH, 18, 0, {
     color: C.maroon,
   });
 
-  // Subtle decorative architectural lines in header
-  page.drawLine({
-    start: { x: cardX + cardW - 60, y: hdrY + hdrH },
-    end: { x: cardX + cardW, y: hdrY + 28 },
-    color: C.gold,
-    thickness: 0.8,
-    opacity: 0.35,
+  // Curved arcs inside header top-right
+  page.drawSvgPath('M 0 0 C 32 32 54 62 85 90', {
+    x: cardX + cardW - 86,
+    y: hdrY + hdrH - 2,
+    borderColor: C.gold,
+    borderWidth: 0.9,
+    opacity: 0.38,
   });
-  page.drawLine({
-    start: { x: cardX + cardW - 35, y: hdrY + hdrH },
-    end: { x: cardX + cardW, y: hdrY + 48 },
-    color: C.goldSoft,
-    thickness: 0.8,
+  page.drawSvgPath('M 22 0 C 48 28 65 52 85 70', {
+    x: cardX + cardW - 86,
+    y: hdrY + hdrH - 2,
+    borderColor: C.goldSoft,
+    borderWidth: 0.8,
     opacity: 0.25,
   });
 
-  // Lanyard punch slot
-  page.drawRectangle({
-    x: centerX - 24,
-    y: hdrY + hdrH - 17,
-    width: 48,
-    height: 8,
+  // Rounded Lanyard Punch Slot
+  drawRoundedBox(page, centerX - 24, hdrY + hdrH - 18, 48, 9, 4.5, 4.5, {
     color: C.cream,
     borderColor: C.gold,
     borderWidth: 1.2,
   });
 
-  // Logo box
-  const logoX = cardX + 16;
+  // Rounded Logo Box
+  const logoX = cardX + 18;
   const logoY = hdrY + 14;
   const logoSize = 44;
-  page.drawRectangle({
-    x: logoX,
-    y: logoY,
-    width: logoSize,
-    height: logoSize,
+  drawRoundedBox(page, logoX, logoY, logoSize, logoSize, 9, 9, {
     color: C.white,
     borderColor: C.gold,
-    borderWidth: 1.2,
+    borderWidth: 1.3,
   });
 
   const logoBytes = await loadLogoBytes();
@@ -250,22 +306,22 @@ export async function buildDelegateICardPdfBase64(
   });
   page.drawText('ETIMS 2027', {
     x: textX,
-    y: logoY + 16,
+    y: logoY + 15,
     font: fontSerifBold,
-    size: 18,
+    size: 19,
     color: C.white,
   });
   page.drawText('NSIT Campus • Bihta, Patna', {
     x: textX,
-    y: logoY + 4,
+    y: logoY + 3,
     font: fontSans,
     size: 8.5,
     color: C.white,
     opacity: 0.9,
   });
 
-  // Gold Band
-  const bandH = 20;
+  // Brushed-Gold Band
+  const bandH = 21;
   const bandY = hdrY - bandH;
   page.drawRectangle({
     x: cardX,
@@ -280,21 +336,17 @@ export async function buildDelegateICardPdfBase64(
     page,
     'OFFICIAL DELEGATE I-CARD  •  23-24 JULY 2027',
     centerX,
-    bandY + 7,
+    bandY + 7.5,
     fontMonoBold,
     7.8,
     C.maroonDark
   );
 
-  // Portrait Box
-  const photoSize = 82;
+  // Rounded Gold Portrait Frame
+  const photoSize = 84;
   const photoX = centerX - photoSize / 2;
-  const photoY = bandY - 18 - photoSize;
-  page.drawRectangle({
-    x: photoX - 3,
-    y: photoY - 3,
-    width: photoSize + 6,
-    height: photoSize + 6,
+  const photoY = bandY - 20 - photoSize;
+  drawRoundedBox(page, photoX - 4, photoY - 4, photoSize + 8, photoSize + 8, 13, 13, {
     color: C.white,
     borderColor: C.gold,
     borderWidth: 2,
@@ -302,24 +354,25 @@ export async function buildDelegateICardPdfBase64(
 
   let embeddedPhoto = false;
   if (typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/')) {
-    const match = photoDataUrl.match(/^data:image\/(jpeg|jpg|png);base64,([A-Za-z0-9+/=]+)$/);
+    const cleanUrl = photoDataUrl.trim();
+    const match = cleanUrl.match(/^data:image\/(jpeg|jpg|png);base64,([\s\S]+)$/i);
     if (match) {
       try {
-        const bytes = Uint8Array.from(Buffer.from(match[2], 'base64'));
-        const img = match[1] === 'png' ? await pdfDoc.embedPng(bytes) : await pdfDoc.embedJpg(bytes);
+        const bytes = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+        const img =
+          match[1].toLowerCase() === 'png'
+            ? await pdfDoc.embedPng(bytes)
+            : await pdfDoc.embedJpg(bytes);
         page.drawImage(img, { x: photoX, y: photoY, width: photoSize, height: photoSize });
         embeddedPhoto = true;
-      } catch {
+      } catch (err) {
+        console.warn('[icard embed photo error]', err);
         embeddedPhoto = false;
       }
     }
   }
   if (!embeddedPhoto) {
-    page.drawRectangle({
-      x: photoX,
-      y: photoY,
-      width: photoSize,
-      height: photoSize,
+    drawRoundedBox(page, photoX, photoY, photoSize, photoSize, 9, 9, {
       color: hexRgb('F5EFE6'),
       borderColor: C.warmBorder,
       borderWidth: 1,
@@ -327,24 +380,20 @@ export async function buildDelegateICardPdfBase64(
     drawCenteredText(page, 'PHOTO', centerX, photoY + photoSize / 2 - 4, fontMonoBold, 9, C.muted);
   }
 
-  // Category Pill
+  // Rounded Dark Maroon Category Pill
   const pillText = badge.slice(0, 26);
-  const pillW = Math.min(cardW - 36, Math.max(110, fontMonoBold.widthOfTextAtSize(pillText, 7.5) + 24));
-  const pillY = photoY - 24;
-  page.drawRectangle({
-    x: centerX - pillW / 2,
-    y: pillY,
-    width: pillW,
-    height: 16,
-    color: C.maroon,
+  const pillW = Math.min(cardW - 40, Math.max(118, fontMonoBold.widthOfTextAtSize(pillText, 7.6) + 28));
+  const pillY = photoY - 26;
+  drawRoundedBox(page, centerX - pillW / 2, pillY, pillW, 17, 8.5, 8.5, {
+    color: C.maroonDark,
     borderColor: C.gold,
-    borderWidth: 0.8,
+    borderWidth: 0.9,
   });
-  drawCenteredText(page, pillText, centerX, pillY + 5, fontMonoBold, 7.5, C.goldSoft);
+  drawCenteredText(page, pillText, centerX, pillY + 5.5, fontMonoBold, 7.6, C.goldSoft);
 
   // Delegate Name
-  const nameSize = fullName.length > 22 ? 14 : 17;
-  const nameY = pillY - 22;
+  const nameSize = fullName.length > 22 ? 15 : 18;
+  const nameY = pillY - 23;
   drawCenteredText(page, fullName.slice(0, 34), centerX, nameY, fontSerifBold, nameSize, C.ink);
 
   // Institution (up to 2 lines)
@@ -355,27 +404,19 @@ export async function buildDelegateICardPdfBase64(
     curY -= 12;
   }
 
-  // Presentation Role Tag
-  const roleW = Math.min(cardW - 40, fontSansBold.widthOfTextAtSize(role, 8.5) + 18);
-  const roleY = curY - 6;
-  page.drawRectangle({
-    x: centerX - roleW / 2,
-    y: roleY,
-    width: roleW,
-    height: 16,
+  // Rounded Presentation Role Tag
+  const roleW = Math.min(cardW - 44, fontSansBold.widthOfTextAtSize(role, 8.5) + 22);
+  const roleY = curY - 7;
+  drawRoundedBox(page, centerX - roleW / 2, roleY, roleW, 17, 6, 6, {
     color: C.white,
-    borderColor: C.warmBorder,
+    borderColor: C.gold,
     borderWidth: 0.8,
   });
-  drawCenteredText(page, role, centerX, roleY + 5, fontSansBold, 8.5, C.maroonBright);
+  drawCenteredText(page, role, centerX, roleY + 5.5, fontSansBold, 8.5, C.maroonBright);
 
-  // Footer Notice Strip
-  const ftrH = 28;
-  page.drawRectangle({
-    x: cardX,
-    y: cardY,
-    width: cardW,
-    height: ftrH,
+  // Rounded Footer Notice Strip
+  const ftrH = 30;
+  drawRoundedBox(page, cardX, cardY, cardW, ftrH, 0, 18, {
     color: C.maroon,
     borderColor: C.gold,
     borderWidth: 1,
@@ -384,73 +425,59 @@ export async function buildDelegateICardPdfBase64(
     page,
     'Make sure to bring a printed copy of this slip & I-Card to the conference.',
     centerX,
-    cardY + 11,
+    cardY + 12,
     fontSansBold,
-    7.2,
+    7.1,
     C.goldSoft
   );
 
-  // Pass ID + Vector QR Box
-  const idBoxH = 66;
+  // Rounded Pass ID + Vector QR Box
+  const idBoxH = 68;
   const idBoxY = cardY + ftrH + 12;
-  const idBoxX = cardX + 14;
-  const idBoxW = cardW - 28;
-  page.drawRectangle({
-    x: idBoxX,
-    y: idBoxY,
-    width: idBoxW,
-    height: idBoxH,
+  const idBoxX = cardX + 16;
+  const idBoxW = cardW - 32;
+  drawRoundedBox(page, idBoxX, idBoxY, idBoxW, idBoxH, 12, 12, {
     color: C.white,
     borderColor: C.gold,
     borderWidth: 1.2,
   });
 
   page.drawText('DELEGATE PASS ID', {
-    x: idBoxX + 12,
+    x: idBoxX + 13,
     y: idBoxY + idBoxH - 16,
     font: fontMonoBold,
     size: 7,
     color: C.muted,
   });
   page.drawText(delegateId, {
-    x: idBoxX + 12,
+    x: idBoxX + 13,
     y: idBoxY + idBoxH - 34,
     font: fontMonoBold,
-    size: 12,
+    size: 12.5,
     color: C.maroon,
   });
 
-  // VERIFIED PASS pill
-  page.drawRectangle({
-    x: idBoxX + 12,
-    y: idBoxY + 10,
-    width: 78,
-    height: 14,
-    color: C.greenBg,
-    borderColor: C.greenBorder,
-    borderWidth: 0.8,
+  // Solid Green Rounded VERIFIED PASS Pill
+  drawRoundedBox(page, idBoxX + 13, idBoxY + 10, 84, 15, 7.5, 7.5, {
+    color: C.greenSolid,
   });
   page.drawText('VERIFIED PASS', {
-    x: idBoxX + 20,
-    y: idBoxY + 14.5,
+    x: idBoxX + 23,
+    y: idBoxY + 15,
     font: fontMonoBold,
     size: 7,
-    color: C.greenText,
+    color: C.white,
   });
 
-  // Draw crisp vector QR code
+  // Draw crisp vector QR code inside rounded box
   const qr = QRCode.create(qrPayload, { errorCorrectionLevel: 'M' });
   const qrSize = qr.modules.size;
   const qrBoxSize = 52;
-  const qrX = idBoxX + idBoxW - qrBoxSize - 10;
+  const qrX = idBoxX + idBoxW - qrBoxSize - 11;
   const qrY = idBoxY + (idBoxH - qrBoxSize) / 2;
   const cell = qrBoxSize / (qrSize + 2);
 
-  page.drawRectangle({
-    x: qrX - 2,
-    y: qrY - 2,
-    width: qrBoxSize + 4,
-    height: qrBoxSize + 4,
+  drawRoundedBox(page, qrX - 3, qrY - 3, qrBoxSize + 6, qrBoxSize + 6, 7, 7, {
     color: C.white,
     borderColor: C.warmBorder,
     borderWidth: 0.8,
@@ -474,21 +501,13 @@ export async function buildDelegateICardPdfBase64(
   const guideX = 72;
   const guideW = 451.28;
   const guideH = 128;
-  const guideY = 148;
-  page.drawRectangle({
-    x: guideX,
-    y: guideY,
-    width: guideW,
-    height: guideH,
+  const guideY = 140;
+  drawRoundedBox(page, guideX, guideY, guideW, guideH, 10, 10, {
     color: C.cream,
     borderColor: C.gold,
     borderWidth: 1.2,
   });
-  page.drawRectangle({
-    x: guideX,
-    y: guideY + guideH - 22,
-    width: guideW,
-    height: 22,
+  drawRoundedBox(page, guideX, guideY + guideH - 22, guideW, 22, 10, 0, {
     color: C.maroon,
   });
   page.drawText('HOW TO PRINT, CUT & USE YOUR I-CARD (A4 SHEET)', {
@@ -517,7 +536,7 @@ export async function buildDelegateICardPdfBase64(
     page,
     'Venue: Netaji Subhas Institute of Technology (NSIT), Amhara, Bihta, Patna  •  etims2027@nsiterp.in',
     297.64,
-    112,
+    106,
     fontSans,
     8.5,
     C.muted

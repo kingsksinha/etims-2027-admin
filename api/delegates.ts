@@ -1,7 +1,7 @@
 import {
   deleteKvItem,
   deleteKvKey,
-  getKvValue,
+  getKvObject,
   getSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
@@ -221,11 +221,12 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
     let icardAttachmentName = '';
     let icardAttachmentBase64 = '';
     if (isVerified) {
-      const photoDoc = await getKvValue<{ photoDataUrl?: string }>(
+      const photoDoc = await getKvObject(
         `etims2027:delegate_photo:${String(delegate.delegateId || '').trim()}`
-      );
+      ).catch(() => null);
+      const photoUrl = photoDoc?.photoDataUrl || delegate.photoDataUrl || null;
       icardAttachmentName = `ETIMS2027_ICard_${String(delegate.delegateId || 'Pass').replace(/[^A-Z0-9-]/gi, '')}.pdf`;
-      icardAttachmentBase64 = await buildDelegateICardPdfBase64(delegate, photoDoc?.photoDataUrl);
+      icardAttachmentBase64 = await buildDelegateICardPdfBase64(delegate, photoUrl);
     }
 
     const signal = AbortSignal.timeout(4000);
