@@ -80,6 +80,27 @@ export async function sendDelegatePassEmail(
   };
 }
 
+export async function auditDelegatePhotos(): Promise<{
+  ok: boolean;
+  scannedCount: number;
+  flaggedCount: number;
+  flaggedIds: string[];
+}> {
+  const res = await guardedFetch('/api/delegates', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'audit_photos' }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok && Boolean(data?.success),
+    scannedCount: Number(data?.scannedCount || 0),
+    flaggedCount: Number(data?.flaggedCount || 0),
+    flaggedIds: Array.isArray(data?.flaggedIds) ? data.flaggedIds : [],
+  };
+}
+
 export async function fetchCloudSubmissions(): Promise<{
   cloudSynced: boolean;
   submissions: StoredSubmission[];

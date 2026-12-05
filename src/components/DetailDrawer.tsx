@@ -242,6 +242,11 @@ export default function DetailDrawer({
                     Email verified at: {del.emailVerifiedAt}
                   </div>
                 )}
+                {(del.photoUnsupported || /^data:image\/webp/i.test(del.photoDataUrl || '')) && (
+                  <div className="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-mono font-bold text-amber-800">
+                    Photo needs re-upload (unsupported format)
+                  </div>
+                )}
               </div>
 
               <div className="rounded-xl border border-[#E7E0D6] bg-white p-4 space-y-2.5">

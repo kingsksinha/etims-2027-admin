@@ -221,11 +221,19 @@ async function sendPaymentReceiptEmail(delegate: any): Promise<boolean> {
     let icardAttachmentName = '';
     let icardAttachmentBase64 = '';
     if (isVerified) {
+      const normalizedId = String(delegate.delegateId || '').trim();
       const photoDoc = await getKvObject(
-        `etims2027:delegate_photo:${String(delegate.delegateId || '').trim()}`
+        `etims2027:delegate_photo:${normalizedId}`
       ).catch(() => null);
       const photoUrl = delegate.photoDataUrl || photoDoc?.photoDataUrl || null;
-      icardAttachmentName = `ETIMS2027_ICard_${String(delegate.delegateId || 'Pass').replace(/[^A-Z0-9-]/gi, '')}.pdf`;
+      console.log('[delegates] icard photo lookup', {
+        delegateId: normalizedId,
+        hasInlinePhoto: !!delegate.photoDataUrl,
+        hasKvPhoto: !!photoDoc?.photoDataUrl,
+        mime: (photoUrl || '').slice(0, 30),
+        bytes: (photoUrl || '').length,
+      });
+      icardAttachmentName = `ETIMS2027_ICard_${normalizedId.replace(/[^A-Z0-9-]/gi, '') || 'Pass'}.pdf`;
       icardAttachmentBase64 = await buildDelegateICardPdfBase64(delegate, photoUrl);
     }
 
@@ -300,7 +308,12 @@ export default async function handler(req: any, res: any) {
   try {
     if (req.method === 'GET') {
       const delegates = await listKvArray(KV_DELEGATES_KEY);
-      res.status(200).json({ success: true, cloudSynced: hasKvConfig(), delegates });
+      const enriched = delegates.map((d: any) => {
+        const inline = String(d?.photoDataUrl || '').trim();
+        const unsupported = Boolean(d?.photoUnsupported) || /^data:image\/webp/i.test(inline);
+        return unsupported ? { ...d, photoUnsupported: true } : d;
+      });
+      res.status(200).json({ success: true, cloudSynced: hasKvConfig(), delegates: enriched });
       return;
     }
 
@@ -343,6 +356,33 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'POST') {
       const { action, delegateId } = req.body || {};
+      if (action === 'audit_photos') {
+        const allDelegates = await listKvArray(KV_DELEGATES_KEY);
+        const flaggedIds: string[] = [];
+        let scannedCount = 0;
+        for (const d of allDelegates) {
+          if (!d?.hasPhoto && !d?.photoDataUrl) continue;
+          scannedCount += 1;
+          const id = String(d.delegateId || '').trim();
+          const photoDoc = await getKvObject(`etims2027:delegate_photo:${id}`).catch(() => null);
+          const photoUrl = String(d.photoDataUrl || photoDoc?.photoDataUrl || '').trim();
+          const isValid = /^data:image\/(jpeg|jpg|png);base64,[A-Za-z0-9+/=\s]+$/i.test(photoUrl);
+          if (!isValid) {
+            flaggedIds.push(id);
+            await patchKvItem(KV_DELEGATES_KEY, 'delegateId', id, { photoUnsupported: true });
+          } else if (d.photoUnsupported) {
+            await patchKvItem(KV_DELEGATES_KEY, 'delegateId', id, { photoUnsupported: false });
+          }
+        }
+        res.status(200).json({
+          success: true,
+          scannedCount,
+          flaggedCount: flaggedIds.length,
+          flaggedIds,
+        });
+        return;
+      }
+
       if (action !== 'email_pass' || !delegateId || typeof delegateId !== 'string') {
         res.status(400).json({ success: false, message: 'Valid action (email_pass) and delegateId are required.' });
         return;

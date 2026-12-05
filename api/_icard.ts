@@ -342,29 +342,36 @@ export async function buildDelegateICardPdfBase64(
     C.maroonDark
   );
 
-  // Rounded Gold Portrait Frame
-  const photoSize = 84;
-  const photoX = centerX - photoSize / 2;
-  const photoY = bandY - 20 - photoSize;
-  drawRoundedBox(page, photoX - 4, photoY - 4, photoSize + 8, photoSize + 8, 13, 13, {
+  // Rounded Gold Portrait Frame (4:5 portrait matching 400x500 upload)
+  const photoW = 74;
+  const photoH = 92;
+  const photoX = centerX - photoW / 2;
+  const photoY = bandY - 16 - photoH;
+  drawRoundedBox(page, photoX - 4, photoY - 4, photoW + 8, photoH + 8, 13, 13, {
     color: C.white,
     borderColor: C.gold,
     borderWidth: 2,
   });
 
   let embeddedPhoto = false;
-  if (typeof photoDataUrl === 'string' && photoDataUrl.startsWith('data:image/')) {
+  if (typeof photoDataUrl === 'string' && photoDataUrl.trim().length > 0) {
     const cleanUrl = photoDataUrl.trim();
     const match = cleanUrl.match(/^data:image\/(jpeg|jpg|png);base64,([\s\S]+)$/i);
-    if (match) {
+    if (!match) {
+      console.warn('[icard] unsupported photo mime', cleanUrl.slice(0, 40));
+    } else {
       try {
         const bytes = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
-        const img =
-          match[1].toLowerCase() === 'png'
-            ? await pdfDoc.embedPng(bytes)
-            : await pdfDoc.embedJpg(bytes);
-        page.drawImage(img, { x: photoX, y: photoY, width: photoSize, height: photoSize });
-        embeddedPhoto = true;
+        if (bytes.length <= 100) {
+          console.warn('[icard] photo byte length too small', bytes.length);
+        } else {
+          const img =
+            match[1].toLowerCase() === 'png'
+              ? await pdfDoc.embedPng(bytes)
+              : await pdfDoc.embedJpg(bytes);
+          page.drawImage(img, { x: photoX, y: photoY, width: photoW, height: photoH });
+          embeddedPhoto = true;
+        }
       } catch (err) {
         console.warn('[icard embed photo error]', err);
         embeddedPhoto = false;
@@ -372,14 +379,14 @@ export async function buildDelegateICardPdfBase64(
     }
   }
   if (!embeddedPhoto) {
-    drawRoundedBox(page, photoX, photoY, photoSize, photoSize, 9, 9, {
+    drawRoundedBox(page, photoX, photoY, photoW, photoH, 9, 9, {
       color: hexRgb('F5EFE6'),
       borderColor: C.warmBorder,
       borderWidth: 1,
     });
-    drawCenteredText(page, 'PHOTO', centerX, photoY + photoSize / 2 - 4, fontMonoBold, 9, C.muted);
+    drawCenteredText(page, 'PHOTO', centerX, photoY + photoH / 2 - 4, fontMonoBold, 9, C.muted);
   } else {
-    drawRoundedBox(page, photoX - 4, photoY - 4, photoSize + 8, photoSize + 8, 13, 13, {
+    drawRoundedBox(page, photoX - 4, photoY - 4, photoW + 8, photoH + 8, 13, 13, {
       borderColor: C.gold,
       borderWidth: 2,
     });
