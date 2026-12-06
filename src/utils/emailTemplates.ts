@@ -5,10 +5,11 @@ export interface BroadcastTemplate {
   label: string;
   description: string;
   subject: string;
+  plainText: string;
   html: string;
 }
 
-function escapeHtml(val: unknown): string {
+export function escapeHtml(val: unknown): string {
   return String(val ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -23,6 +24,15 @@ export const BROADCAST_TEMPLATES: Record<BroadcastTemplateId, BroadcastTemplate>
     label: 'Room Change',
     description: 'Notify presenters about a relocated technical session room or time slot',
     subject: 'Room Change: {{paperTitle}} - ETIMS 2027',
+    plainText: `Dear {{fullName}} ({{delegateId}}),
+
+Your presentation "{{paperTitle}}" has been relocated:
+
+New Venue: {{newRoom}}
+Time: {{timeSlot}}
+Date: {{date}}
+
+Please arrive 10 minutes early. Contact the ETIMS 2027 Secretariat for any questions.`,
     html: `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;color:#1C1917;">
   <h2 style="color:#7B1123;margin:0 0 12px;">Session Room Change</h2>
   <p style="margin:0 0 12px;">Dear <strong>{{fullName}}</strong> ({{delegateId}}),</p>
@@ -40,6 +50,15 @@ export const BROADCAST_TEMPLATES: Record<BroadcastTemplateId, BroadcastTemplate>
     label: 'Schedule Update',
     description: 'General conference schedule or keynote timing announcement',
     subject: 'Schedule Update - ETIMS 2027',
+    plainText: `Dear {{fullName}} ({{delegateId}}),
+
+The ETIMS 2027 conference schedule has been updated for delegates from {{institution}}.
+
+Dates: 23–24 July 2027
+Venue: NSIT Campus, Amhara, Bihta, Patna
+Portal: https://etims--2027.vercel.app/dates
+
+Please check the portal for your latest session timings and check-in desk instructions.`,
     html: `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;color:#1C1917;">
   <h2 style="color:#7B1123;margin:0 0 12px;">Conference Schedule Update</h2>
   <p style="margin:0 0 12px;">Dear <strong>{{fullName}}</strong> ({{delegateId}}),</p>
@@ -57,6 +76,13 @@ export const BROADCAST_TEMPLATES: Record<BroadcastTemplateId, BroadcastTemplate>
     label: 'Payment Reminder',
     description: 'Remind pending delegates to complete UTR verification',
     subject: 'Payment Verification Reminder ({{delegateId}}) - ETIMS 2027',
+    plainText: `Dear {{fullName}},
+
+Your UTR verification for Delegate Pass ID {{delegateId}} ({{category}}) is currently pending.
+
+Please complete your registration fee transfer and reply with your 12-character UTR reference if you have not already submitted it so we can issue your Official Delegate I-Card.
+
+Ignore this notice if your payment was verified today.`,
     html: `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;color:#1C1917;">
   <h2 style="color:#7B1123;margin:0 0 12px;">Registration Payment Reminder</h2>
   <p style="margin:0 0 12px;">Dear <strong>{{fullName}}</strong>,</p>
@@ -72,6 +98,12 @@ export const BROADCAST_TEMPLATES: Record<BroadcastTemplateId, BroadcastTemplate>
     label: 'Custom',
     description: 'Blank announcement supporting {{fullName}}, {{delegateId}}, {{institution}}, {{category}}',
     subject: 'Important Announcement - ETIMS 2027',
+    plainText: `Dear {{fullName}} ({{delegateId}}),
+
+Write your announcement for delegates from {{institution}} ({{category}}) here.
+
+Warm regards,
+ETIMS 2027 Organizing Secretariat`,
     html: `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;color:#1C1917;">
   <h2 style="color:#7B1123;margin:0 0 12px;">Conference Announcement</h2>
   <p style="margin:0 0 12px;">Dear <strong>{{fullName}}</strong> ({{delegateId}}),</p>
@@ -80,6 +112,22 @@ export const BROADCAST_TEMPLATES: Record<BroadcastTemplateId, BroadcastTemplate>
 </div>`,
   },
 };
+
+export function plainTextToEmailHtml(plainText: string): string {
+  const blocks = plainText
+    .trim()
+    .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter(Boolean);
+  if (blocks.length === 0) return '';
+  const paragraphs = blocks
+    .map((block) => {
+      const safeLines = escapeHtml(block).replace(/\n/g, '<br/>');
+      return `<p style="margin:0 0 12px;line-height:1.6;color:#1C1917;">${safeLines}</p>`;
+    })
+    .join('\n');
+  return `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;color:#1C1917;">\n${paragraphs}\n</div>`;
+}
 
 export function substituteBroadcastPlaceholders(
   input: string,

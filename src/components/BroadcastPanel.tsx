@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   BROADCAST_TEMPLATES,
+  plainTextToEmailHtml,
   substituteBroadcastPlaceholders,
   type BroadcastTemplateId,
 } from '../utils/emailTemplates';
@@ -95,8 +96,10 @@ export default function BroadcastPanel({
   onBroadcastSent,
 }: BroadcastPanelProps) {
   const [templateId, setTemplateId] = useState<BroadcastTemplateId>('custom');
+  const [editorMode, setEditorMode] = useState<'simple' | 'html'>('simple');
   const [targetAudience, setTargetAudience] = useState<string>('all');
   const [subject, setSubject] = useState<string>(BROADCAST_TEMPLATES.custom.subject);
+  const [plainMessage, setPlainMessage] = useState<string>(BROADCAST_TEMPLATES.custom.plainText);
   const [htmlContent, setHtmlContent] = useState<string>(BROADCAST_TEMPLATES.custom.html);
   const [roomVars, setRoomVars] = useState({
     paperTitle: 'AI-Driven Smart Grid Optimization',
@@ -131,11 +134,25 @@ export default function BroadcastPanel({
     setTemplateId(id);
     const tpl = BROADCAST_TEMPLATES[id];
     setSubject(tpl.subject.slice(0, 100));
+    setPlainMessage(tpl.plainText);
     setHtmlContent(tpl.html);
   };
 
+  const handleModeSwitch = (mode: 'simple' | 'html') => {
+    if (mode === editorMode) return;
+    if (mode === 'html') {
+      // Populate HTML editor from current simple text if switching to HTML/CSS
+      setHtmlContent(plainTextToEmailHtml(plainMessage) || BROADCAST_TEMPLATES[templateId].html);
+    }
+    setEditorMode(mode);
+  };
+
   const insertPlaceholder = (token: string) => {
-    setHtmlContent((prev) => `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token}`);
+    if (editorMode === 'simple') {
+      setPlainMessage((prev) => `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token}`);
+    } else {
+      setHtmlContent((prev) => `${prev}${prev.endsWith(' ') || prev.endsWith('\n') ? '' : ' '}${token}`);
+    }
   };
 
   const sampleVars = useMemo(() => {
@@ -154,9 +171,14 @@ export default function BroadcastPanel({
     [subject, sampleVars]
   );
 
+  const effectiveHtmlBody = useMemo(
+    () => (editorMode === 'simple' ? plainTextToEmailHtml(plainMessage) : htmlContent),
+    [editorMode, plainMessage, htmlContent]
+  );
+
   const previewHtml = useMemo(
-    () => sanitizePreviewHtml(substituteBroadcastPlaceholders(htmlContent, sampleVars, true)),
-    [htmlContent, sampleVars]
+    () => sanitizePreviewHtml(substituteBroadcastPlaceholders(effectiveHtmlBody, sampleVars, true)),
+    [effectiveHtmlBody, sampleVars]
   );
 
   const eligibleCount = useMemo(
@@ -169,7 +191,7 @@ export default function BroadcastPanel({
   const isValidForm =
     subject.trim().length > 0 &&
     subject.trim().length <= 100 &&
-    htmlContent.trim().length > 0 &&
+    effectiveHtmlBody.trim().length > 0 &&
     Boolean(targetAudience);
 
   const handleConfirmSend = async () => {
@@ -177,7 +199,7 @@ export default function BroadcastPanel({
     setSending(true);
     const res = await sendBroadcastAnnouncement({
       subject: subject.trim(),
-      htmlContent: htmlContent.trim(),
+      htmlContent: effectiveHtmlBody.trim(),
       targetAudience,
       templateId,
       variables: roomVars,
@@ -370,31 +392,74 @@ export default function BroadcastPanel({
           </div>
 
           <div>
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-              <label className="block text-[11px] font-mono font-bold uppercase text-[#57534E]">
-                Message Body (HTML) <span className="text-[#7B1123]">*</span>
-              </label>
-              <div className="flex flex-wrap items-center gap-1">
-                {['{{fullName}}', '{{delegateId}}', '{{institution}}', '{{category}}'].map((tok) => (
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-2">
+                <label className="block text-[11px] font-mono font-bold uppercase text-[#57534E]">
+                  Message <span className="text-[#7B1123]">*</span>
+                </label>
+                <div className="inline-flex rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] p-0.5 text-[10px] font-bold">
                   <button
-                    key={tok}
                     type="button"
-                    onClick={() => insertPlaceholder(tok)}
-                    className="rounded-md border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] px-2 py-0.5 font-mono text-[10px] font-bold text-[#7B1123] cursor-pointer"
+                    onClick={() => handleModeSwitch('simple')}
+                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                      editorMode === 'simple'
+                        ? 'bg-[#7B1123] text-white'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
                   >
-                    +{tok}
+                    Simple Text
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModeSwitch('html')}
+                    className={`rounded-md px-2.5 py-1 transition-colors cursor-pointer ${
+                      editorMode === 'html'
+                        ? 'bg-[#7B1123] text-white'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    HTML / CSS
+                  </button>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { token: '{{fullName}}', label: '+ Name' },
+                  { token: '{{delegateId}}', label: '+ Pass ID' },
+                  { token: '{{institution}}', label: '+ Institution' },
+                  { token: '{{category}}', label: '+ Category' },
+                ].map((item) => (
+                  <button
+                    key={item.token}
+                    type="button"
+                    onClick={() => insertPlaceholder(item.token)}
+                    title={`Insert ${item.token}`}
+                    className="rounded-md border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] px-2 py-0.5 text-[10px] font-bold text-[#7B1123] cursor-pointer"
+                  >
+                    {item.label}
                   </button>
                 ))}
               </div>
             </div>
-            <textarea
-              rows={9}
-              required
-              value={htmlContent}
-              onChange={(e) => setHtmlContent(e.target.value)}
-              placeholder="Write HTML or formatted announcement..."
-              className="w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 font-mono text-xs text-[#1C1917] focus:border-[#7B1123] focus:bg-white focus:outline-none leading-relaxed"
-            />
+            {editorMode === 'simple' ? (
+              <textarea
+                rows={9}
+                required
+                value={plainMessage}
+                onChange={(e) => setPlainMessage(e.target.value)}
+                placeholder="Write your message in plain English (blank lines create new paragraphs)..."
+                className="w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs text-[#1C1917] focus:border-[#7B1123] focus:bg-white focus:outline-none leading-relaxed"
+              />
+            ) : (
+              <textarea
+                rows={9}
+                required
+                value={htmlContent}
+                onChange={(e) => setHtmlContent(e.target.value)}
+                placeholder="Write custom HTML & inline CSS..."
+                className="w-full rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 font-mono text-xs text-[#1C1917] focus:border-[#7B1123] focus:bg-white focus:outline-none leading-relaxed"
+              />
+            )}
           </div>
 
           {queuedCount > 0 && (
@@ -430,23 +495,23 @@ export default function BroadcastPanel({
 
         {/* Live Preview Column */}
         {showPreview && (
-          <div className="lg:col-span-5 rounded-2xl border border-[#E7E0D6] bg-white overflow-hidden shadow-xs flex flex-col">
-            <div className="bg-[#7B1123] px-4 py-3 border-b-2 border-[#BF982E] flex items-center justify-between">
-              <div>
+          <div className="lg:col-span-5 min-w-0 rounded-2xl border border-[#E7E0D6] bg-white overflow-hidden shadow-xs flex flex-col">
+            <div className="bg-[#7B1123] px-4 py-3 border-b-2 border-[#BF982E] flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
                 <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#F3D993] block">
                   Live Sample Preview
                 </span>
-                <span className="text-xs font-bold text-white truncate block max-w-[260px]">
+                <span className="text-xs font-bold text-white truncate block">
                   [ETIMS 2027] {previewSubject}
                 </span>
               </div>
-              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-mono text-[#F3D993]">
+              <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-mono text-[#F3D993] shrink-0">
                 {sampleVars.delegateId}
               </span>
             </div>
-            <div className="p-4 bg-[#FAF8F5] flex-1">
+            <div className="p-4 bg-[#FAF8F5] flex-1 min-w-0">
               <div
-                className="rounded-xl border border-[#E7E0D6] bg-white p-4 text-xs leading-relaxed shadow-2xs"
+                className="rounded-xl border border-[#E7E0D6] bg-white p-4 text-xs leading-relaxed shadow-2xs break-words overflow-x-auto"
                 dangerouslySetInnerHTML={{ __html: previewHtml }}
               />
             </div>
