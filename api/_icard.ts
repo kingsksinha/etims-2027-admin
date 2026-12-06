@@ -347,7 +347,7 @@ export async function buildDelegateICardPdfBase64(
   const photoH = 92;
   const photoX = centerX - photoW / 2;
   const photoY = bandY - 16 - photoH;
-  drawRoundedBox(page, photoX - 4, photoY - 4, photoW + 8, photoH + 8, 13, 13, {
+  drawRoundedBox(page, photoX - 3, photoY - 3, photoW + 6, photoH + 6, 12, 12, {
     color: C.white,
     borderColor: C.gold,
     borderWidth: 2,
@@ -392,7 +392,30 @@ export async function buildDelegateICardPdfBase64(
     });
     drawCenteredText(page, 'PHOTO', centerX, photoY + photoH / 2 - 4, fontMonoBold, 9, C.muted);
   } else {
-    drawRoundedBox(page, photoX - 4, photoY - 4, photoW + 8, photoH + 8, 13, 13, {
+    // Mask the 4 sharp corners of the embedded image so it sits cleanly with rounded corners inside the gold mat
+    const r = 10;
+    const topY = photoY + photoH;
+    // Top-left
+    page.drawSvgPath(`M 0 0 L ${r} 0 Q 0 0 0 ${r} Z`, { x: photoX, y: topY, color: C.white });
+    // Top-right
+    page.drawSvgPath(`M 0 0 L ${r} 0 L ${r} ${r} Q ${r} 0 0 0 Z`, {
+      x: photoX + photoW - r,
+      y: topY,
+      color: C.white,
+    });
+    // Bottom-left
+    page.drawSvgPath(`M 0 0 Q 0 ${r} ${r} ${r} L 0 ${r} Z`, {
+      x: photoX,
+      y: photoY + r,
+      color: C.white,
+    });
+    // Bottom-right
+    page.drawSvgPath(`M ${r} 0 L ${r} ${r} L 0 ${r} Q ${r} ${r} ${r} 0 Z`, {
+      x: photoX + photoW - r,
+      y: photoY + r,
+      color: C.white,
+    });
+    drawRoundedBox(page, photoX - 3, photoY - 3, photoW + 6, photoH + 6, 12, 12, {
       borderColor: C.gold,
       borderWidth: 2,
     });
