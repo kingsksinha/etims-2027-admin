@@ -360,8 +360,10 @@ export async function buildDelegateICardPdfBase64(
     if (!match) {
       console.warn('[icard] unsupported photo mime', cleanUrl.slice(0, 40));
     } else {
+      let attemptedBytes = 0;
       try {
         const bytes = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+        attemptedBytes = bytes.length;
         if (bytes.length <= 100) {
           console.warn('[icard] photo byte length too small', bytes.length);
         } else {
@@ -373,7 +375,11 @@ export async function buildDelegateICardPdfBase64(
           embeddedPhoto = true;
         }
       } catch (err) {
-        console.warn('[icard embed photo error]', err);
+        console.warn('[icard embed photo error]', {
+          error: err instanceof Error ? err.message : String(err),
+          attemptedBytes,
+          mime: match[1],
+        });
         embeddedPhoto = false;
       }
     }
