@@ -6,6 +6,7 @@ import {
   QrCode,
   Globe,
   History,
+  Megaphone,
   Menu,
   X,
   RefreshCw,
@@ -24,6 +25,7 @@ export type DashboardView =
   | 'submissions'
   | 'checkin'
   | 'cms'
+  | 'broadcast'
   | 'faculty'
   | 'audit';
 
@@ -68,6 +70,10 @@ const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
   cms: {
     title: 'Website CMS',
     subtitle: 'Publish live updates to the public ETIMS 2027 conference portal',
+  },
+  broadcast: {
+    title: 'Broadcast Notifications',
+    subtitle: 'Send targeted conference announcements with live templates and batch controls',
   },
   faculty: {
     title: 'Faculty Access',
@@ -132,6 +138,11 @@ export default function DashboardLayout({
       id: 'cms',
       label: 'Website CMS',
       icon: Globe,
+    },
+    {
+      id: 'broadcast',
+      label: 'Broadcast Notifications',
+      icon: Megaphone,
     },
     {
       id: 'faculty',

@@ -14,6 +14,7 @@ import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
 import SiteCmsEditor from './components/SiteCmsEditor';
 import FacultyAccessPanel from './components/FacultyAccessPanel';
+import BroadcastPanel from './components/BroadcastPanel';
 import AuditLogPanel from './components/AuditLogPanel';
 import DetailDrawer from './components/DetailDrawer';
 import SessionTimeoutGuard from './components/SessionTimeoutGuard';
@@ -43,6 +44,7 @@ const VALID_VIEWS: DashboardView[] = [
   'submissions',
   'checkin',
   'cms',
+  'broadcast',
   'faculty',
   'audit',
 ];
@@ -59,7 +61,7 @@ function getInitialViewFromUrl(): DashboardView {
 function getAllowedViewsForUser(u: AdminUser | null): DashboardView[] {
   if (!u) return ['overview'];
   if (u.isSuperAdmin || u.email.toLowerCase() === 'admin@nsiterp.in') {
-    return ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'faculty', 'audit'];
+    return ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'broadcast', 'faculty', 'audit'];
   }
   if (Array.isArray(u.permissions) && u.permissions.length > 0) {
     const filtered = u.permissions.filter(
@@ -70,7 +72,7 @@ function getAllowedViewsForUser(u: AdminUser | null): DashboardView[] {
   }
   return u.role === 'reviewer'
     ? ['overview', 'submissions', 'audit']
-    : ['overview', 'delegates', 'checkin', 'cms', 'audit'];
+    : ['overview', 'delegates', 'checkin', 'cms', 'broadcast', 'audit'];
 }
 
 function sanitizeViewForUser(view: DashboardView, allowed: DashboardView[]): DashboardView {
@@ -737,6 +739,17 @@ export default function App() {
               }}
             />
           </div>
+        )}
+
+        {activeView === 'broadcast' && allowedViews.includes('broadcast') && (
+          <BroadcastPanel
+            delegates={delegates}
+            submissions={submissions}
+            onToast={addToast}
+            onBroadcastSent={() => {
+              void fetchAuditLog().then(setAuditEntries);
+            }}
+          />
         )}
 
         {activeView === 'faculty' && isSuperAdmin && (

@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { ChevronDown, ChevronUp, Clock, History, Globe, Search, FileSpreadsheet } from 'lucide-react';
+import { ChevronDown, ChevronUp, Clock, History, Globe, Megaphone, Search, FileSpreadsheet } from 'lucide-react';
 import { exportAuditExcel } from '../utils/etimsWorkbooks';
 import type { AuditLogEntry } from '../types';
 
@@ -24,6 +24,9 @@ function formatRelativeTime(iso: string): string {
 
 function getBorderColorClass(action: string): string {
   const lower = action.toLowerCase();
+  if (lower.includes('broadcast')) {
+    return 'border-l-[#7B1123] bg-[#7B1123]/[0.02]';
+  }
   if (lower.includes('sign in') || lower.includes('sign out')) {
     return 'border-l-[#7B1123]';
   }
@@ -124,6 +127,12 @@ export default function AuditLogPanel({
                   className={`border-l-4 ${getBorderColorClass(entry.action)} px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 text-xs hover:bg-[#FAF8F5]/60`}
                 >
                   <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1">
+                    {entry.action === 'BROADCAST_SENT' && (
+                      <span className="inline-flex items-center gap-1 rounded-md bg-[#7B1123] px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#F3D993]">
+                        <Megaphone className="h-2.5 w-2.5" />
+                        <span>BROADCAST</span>
+                      </span>
+                    )}
                     <span className="font-bold text-[#1C1917]">{entry.action}</span>
                     {entry.targetId && (
                       <span className="font-mono text-[11px] font-semibold text-[#7B1123] bg-[#7B1123]/[0.06] px-1.5 py-0.5 rounded">

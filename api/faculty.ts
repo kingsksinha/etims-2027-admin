@@ -19,6 +19,7 @@ const ALLOWED_PERMISSIONS: FacultyPermission[] = [
   'submissions',
   'checkin',
   'cms',
+  'broadcast',
   'audit',
 ];
 

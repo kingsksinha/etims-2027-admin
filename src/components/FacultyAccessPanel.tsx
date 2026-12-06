@@ -19,6 +19,7 @@ const PERMISSION_OPTIONS: Array<{ id: FacultyPermission; label: string; desc: st
   { id: 'submissions', label: 'Manuscripts', desc: 'Review & status' },
   { id: 'checkin', label: 'QR Check-In', desc: 'Venue pass scanner' },
   { id: 'cms', label: 'Website CMS', desc: 'Edit live portal' },
+  { id: 'broadcast', label: 'Broadcasts', desc: 'Send announcements' },
   { id: 'audit', label: 'Audit Log', desc: 'View activity & IPs' },
 ];
 
@@ -29,7 +30,7 @@ const ROLE_PRESETS: Array<{ label: string; permissions: FacultyPermission[] }> =
   { label: 'CMS Editor', permissions: ['overview', 'cms'] },
   {
     label: 'Co-Admin (All)',
-    permissions: ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'audit'],
+    permissions: ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'broadcast', 'audit'],
   },
 ];
 

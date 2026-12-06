@@ -101,6 +101,54 @@ export async function auditDelegatePhotos(): Promise<{
   };
 }
 
+export async function fetchBroadcastHistory(): Promise<{
+  ok: boolean;
+  history: import('../types').BroadcastLogEntry[];
+  rateLimitMax: number;
+}> {
+  const res = await guardedFetch('/api/broadcast', { credentials: 'include' });
+  if (!res.ok) return { ok: false, history: [], rateLimitMax: 50 };
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: Boolean(data?.success),
+    history: Array.isArray(data?.history) ? data.history : [],
+    rateLimitMax: Number(data?.rateLimitMax || 50),
+  };
+}
+
+export async function sendBroadcastAnnouncement(payload: {
+  subject: string;
+  htmlContent: string;
+  targetAudience: string;
+  templateId?: string;
+  variables?: Record<string, string>;
+}): Promise<{
+  ok: boolean;
+  sentCount: number;
+  queuedCount: number;
+  totalEligible: number;
+  broadcastId?: string;
+  status?: string;
+  message?: string;
+}> {
+  const res = await guardedFetch('/api/broadcast', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok && Boolean(data?.success),
+    sentCount: Number(data?.sentCount || 0),
+    queuedCount: Number(data?.queuedCount || 0),
+    totalEligible: Number(data?.totalEligible || 0),
+    broadcastId: data?.broadcastId,
+    status: data?.status,
+    message: data?.message,
+  };
+}
+
 export async function fetchCloudSubmissions(): Promise<{
   cloudSynced: boolean;
   submissions: StoredSubmission[];

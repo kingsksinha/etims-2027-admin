@@ -51,7 +51,22 @@ export type FacultyPermission =
   | 'submissions'
   | 'checkin'
   | 'cms'
+  | 'broadcast'
   | 'audit';
+
+export interface BroadcastLogEntry {
+  id: string;
+  timestamp: string;
+  senderEmail: string;
+  subject: string;
+  targetAudience: string;
+  recipientCount: number;
+  sentCount: number;
+  queuedCount: number;
+  status: string;
+  htmlContent?: string;
+  deliveryResults?: Array<{ email: string; ok: boolean }>;
+}
 
 export interface AdminUser {
   email: string;

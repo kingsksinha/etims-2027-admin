@@ -8,7 +8,7 @@ export const KV_REVIEWER_AUDIT_KEY = 'etims2027:reviewer_audit_log';
 export const KV_SITE_CONFIG_KEY = 'etims2027:site_config';
 export const KV_FACULTY_KEY = 'etims2027:faculty_users';
 
-export type FacultyPermission = 'overview' | 'delegates' | 'submissions' | 'checkin' | 'cms' | 'audit';
+export type FacultyPermission = 'overview' | 'delegates' | 'submissions' | 'checkin' | 'cms' | 'broadcast' | 'audit';
 
 export interface SessionPayload {
   email: string;
