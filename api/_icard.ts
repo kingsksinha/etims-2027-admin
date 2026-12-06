@@ -362,13 +362,19 @@ export async function buildDelegateICardPdfBase64(
     } else {
       let attemptedBytes = 0;
       try {
-        const bytes = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+        const rawBuf = Buffer.from(match[2].replace(/\s+/g, ''), 'base64');
+        // Copy into a fresh zero-offset Uint8Array: pdf-lib's JpegEmbedder uses
+        // `new DataView(imageData.buffer)` without byteOffset, which fails on pooled Node Buffers.
+        const bytes = new Uint8Array(rawBuf.buffer.slice(rawBuf.byteOffset, rawBuf.byteOffset + rawBuf.byteLength));
         attemptedBytes = bytes.length;
         if (bytes.length <= 100) {
           console.warn('[icard] photo byte length too small', bytes.length);
         } else {
+          const isPngMagic =
+            bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+          const isJpgMagic = bytes[0] === 0xff && bytes[1] === 0xd8;
           const img =
-            match[1].toLowerCase() === 'png'
+            isPngMagic || (!isJpgMagic && match[1].toLowerCase() === 'png')
               ? await pdfDoc.embedPng(bytes)
               : await pdfDoc.embedJpg(bytes);
           page.drawImage(img, { x: photoX, y: photoY, width: photoW, height: photoH });
