@@ -6,6 +6,7 @@ import {
   FileText,
   AlertTriangle,
   ArrowRight,
+  ExternalLink,
   History,
   Globe,
   CheckCircle2,
@@ -13,6 +14,37 @@ import {
 import RevenueAnalytics from './RevenueAnalytics';
 import type { AuditLogEntry, StoredDelegate, StoredSubmission } from '../types';
 import type { DashboardView } from './DashboardLayout';
+
+const ACRONYMS = new Set(['UTR', 'OTP', 'CMS', 'QR', 'CSV', 'PDF', 'IP', 'ID', 'API']);
+
+function formatActivityAction(raw: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return 'Activity';
+  if (!trimmed.includes('_')) return trimmed;
+  return trimmed
+    .split('_')
+    .filter(Boolean)
+    .map((part) => {
+      const upper = part.toUpperCase();
+      if (ACRONYMS.has(upper)) return upper;
+      return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+function getActivityDotClass(action: string): string {
+  const lower = action.toLowerCase();
+  if (lower.includes('delete') || lower.includes('reject') || lower.includes('fail')) {
+    return 'bg-red-500';
+  }
+  if (lower.includes('flag') || lower.includes('warn') || lower.includes('pending') || lower.includes('duplicate')) {
+    return 'bg-amber-500';
+  }
+  if (lower.includes('verif') || lower.includes('accept') || lower.includes('sent') || lower.includes('publish')) {
+    return 'bg-emerald-500';
+  }
+  return 'bg-slate-400';
+}
 
 interface TrackStat {
   code: string;
@@ -46,6 +78,10 @@ export default function DashboardOverview({
   onNavigate,
 }: DashboardOverviewProps) {
   const emailVerifiedCount = delegates.filter((d) => d.emailVerified).length;
+  const verifiedUtrCount = Math.max(0, delegates.length - pendingUtrCount);
+  const verificationRate =
+    delegates.length > 0 ? ((verifiedUtrCount / delegates.length) * 100).toFixed(1) : '0.0';
+  const avgPerVerified = verifiedUtrCount > 0 ? Math.round(totalRevenue / verifiedUtrCount) : 0;
   const submittedCount = submissions.filter((s) => (s.reviewStatus || 'Submitted') === 'Submitted').length;
   const underReviewCount = submissions.filter((s) => s.reviewStatus === 'Under Review').length;
   const acceptedCount = submissions.filter((s) => s.reviewStatus === 'Accepted').length;
@@ -56,82 +92,115 @@ export default function DashboardOverview({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {isReviewer ? (
           <>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-[#7B1123] mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Manuscripts</span>
-                <FileText className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-[#7B1123]">Manuscripts</span>
+                <span className="h-9 w-9 rounded-xl bg-[#7B1123]/10 text-[#7B1123] flex items-center justify-center">
+                  <FileText className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-[#1C1917] block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-[#1C1917] block">
                 {submissions.length}
               </span>
+              <span className="text-[11px] font-mono text-[#78716C] mt-1 block">Total assigned</span>
             </div>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-[#7B1123] mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Submitted</span>
-                <Clock className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-[#7B1123]">Submitted</span>
+                <span className="h-9 w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <Clock className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-[#1C1917] block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-[#1C1917] block">
                 {submittedCount}
               </span>
+              <span className="text-[11px] font-mono text-[#78716C] mt-1 block">Awaiting triage</span>
             </div>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-amber-700 mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Under Review</span>
-                <Clock className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-amber-700">Under Review</span>
+                <span className="h-9 w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <Clock className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-amber-700 block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-amber-700 block">
                 {underReviewCount}
               </span>
+              <span className="text-[11px] font-mono text-[#78716C] mt-1 block">In TPC evaluation</span>
             </div>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-emerald-700 mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Accepted</span>
-                <CheckCircle2 className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-emerald-700">Accepted</span>
+                <span className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <CheckCircle2 className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-emerald-700 block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-emerald-700 block">
                 {acceptedCount}
               </span>
+              <span className="text-[11px] font-mono text-[#78716C] mt-1 block">Approved papers</span>
             </div>
           </>
         ) : (
           <>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-[#BF982E] mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Delegates</span>
-                <Users className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-[#57534E]">Delegates</span>
+                <span className="h-9 w-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center">
+                  <Users className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-[#1C1917] block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-[#1C1917] block">
                 {delegates.length}
               </span>
               <span className="text-[11px] font-mono text-[#78716C] mt-1 block">
                 {emailVerifiedCount} Email OTP verified
               </span>
             </div>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-emerald-700 mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Verified UTRs</span>
-                <ShieldCheck className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-[#57534E]">Verified UTRs</span>
+                <span className="h-9 w-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+                  <ShieldCheck className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-emerald-700 block">
-                {delegates.length - pendingUtrCount}
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-emerald-700 block">
+                {verifiedUtrCount}
+              </span>
+              <span className="text-[11px] font-mono text-[#78716C] mt-1 block">
+                {verificationRate}% verification rate
               </span>
             </div>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-emerald-700 mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Est. Collection</span>
-                <IndianRupee className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-[#57534E]">Est. Collection</span>
+                <span className="h-9 w-9 rounded-xl bg-[#7B1123]/10 text-[#7B1123] flex items-center justify-center">
+                  <IndianRupee className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-emerald-700 block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-emerald-700 block">
                 ₹ {totalRevenue.toLocaleString('en-IN')}
               </span>
+              <span className="text-[11px] font-mono text-[#78716C] mt-1 block">
+                Avg. ₹ {avgPerVerified.toLocaleString('en-IN')} / verified
+              </span>
             </div>
-            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
-              <div className="flex items-center justify-between text-amber-700 mb-2">
-                <span className="text-[11px] font-mono font-bold uppercase">Pending UTR Checks</span>
-                <Clock className="h-4 w-4" />
+            <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[11px] font-mono font-bold uppercase text-[#57534E]">Pending UTR Checks</span>
+                <span className="h-9 w-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center">
+                  <Clock className="h-4 w-4" />
+                </span>
               </div>
-              <span className="font-heading text-3xl font-black text-amber-700 block">
+              <span className="font-sans tabular-nums text-3xl font-bold tracking-tight text-amber-700 block">
                 {pendingUtrCount}
+              </span>
+              <span
+                className={`text-[11px] font-mono mt-1 block font-semibold ${
+                  pendingUtrCount > 0 ? 'text-amber-700' : 'text-emerald-700'
+                }`}
+              >
+                {pendingUtrCount > 0 ? 'Action required' : 'All caught up'}
               </span>
             </div>
           </>
@@ -264,12 +333,20 @@ export default function DashboardOverview({
               <div className="divide-y divide-[#E7E0D6]">
                 {auditEntries.slice(0, 5).map((entry) => (
                   <div key={entry.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <span className="font-semibold text-[#1C1917] block truncate">{entry.action}</span>
-                      <span className="text-[10px] font-mono text-[#78716C] truncate block">
-                        {entry.targetId} &bull; {entry.actor}
-                        {entry.ip ? ` • IP: ${entry.ip}` : ''}
-                      </span>
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <span
+                        className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${getActivityDotClass(entry.action)}`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[#1C1917] block truncate">
+                          {formatActivityAction(entry.action)}
+                        </span>
+                        <span className="text-[10px] font-mono text-[#78716C] truncate block">
+                          {entry.targetId} &bull; {entry.actor}
+                          {entry.ip ? ` • IP: ${entry.ip}` : ''}
+                        </span>
+                      </div>
                     </div>
                     <span className="text-[10px] font-mono text-[#78716C] shrink-0">
                       {new Date(entry.timestamp).toLocaleTimeString('en-IN', {
@@ -304,6 +381,16 @@ export default function DashboardOverview({
                 </span>
               </div>
 
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-mono font-bold text-emerald-700">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  <span>Portal Live</span>
+                </span>
+                <span className="inline-flex items-center rounded-full bg-[#FAF8F5] border border-[#E7E0D6] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#7B1123]">
+                  Registrations: Open
+                </span>
+              </div>
+
               <p className="text-xs text-[#57534E] leading-relaxed">
                 {cmsUpdatedAt
                   ? `Public portal content was last published on ${new Date(cmsUpdatedAt).toLocaleString('en-IN')}.`
@@ -311,14 +398,25 @@ export default function DashboardOverview({
               </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onNavigate('cms')}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
-            >
-              <span>Edit Website Content</span>
-              <ArrowRight className="h-3.5 w-3.5 text-[#F3D993]" />
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('cms')}
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
+              >
+                <span>Edit Portal Content</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#F3D993]" />
+              </button>
+              <a
+                href="https://etims--2027.vercel.app/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] hover:text-[#7B1123] px-3 py-2.5 text-xs font-bold text-[#1C1917] transition-colors"
+              >
+                <span>View Live Site</span>
+                <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
           </div>
         )}
       </div>

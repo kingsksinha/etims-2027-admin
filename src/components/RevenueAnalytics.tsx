@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { BarChart3, TrendingUp } from 'lucide-react';
 import type { AuditLogEntry, StoredDelegate, StoredSubmission } from '../types';
 
@@ -22,31 +22,31 @@ const CATEGORY_BUCKETS: {
   {
     key: 'Faculty',
     label: 'Faculty',
-    color: '#7B1123',
+    color: '#7A1C2E',
     match: (c, b) => /faculty|academic/i.test(`${c} ${b}`),
   },
   {
     key: 'Industry',
     label: 'Industry',
-    color: '#BF982E',
+    color: '#B8860B',
     match: (c, b) => /industry|corporate|delegate/i.test(`${c} ${b}`) && !/faculty|scholar|ug|student|attendee/i.test(`${c} ${b}`),
   },
   {
     key: 'Scholar',
     label: 'Scholar',
-    color: '#0D9488',
+    color: '#A44A5B',
     match: (c, b) => /scholar|pg|phd|research/i.test(`${c} ${b}`),
   },
   {
     key: 'UG',
     label: 'UG',
-    color: '#2563EB',
+    color: '#8C6D46',
     match: (c, b) => /\bug\b|undergraduate|b\.tech|student/i.test(`${c} ${b}`),
   },
   {
     key: 'Attendee',
     label: 'Attendee',
-    color: '#7C3AED',
+    color: '#64748B',
     match: () => true,
   },
 ];
@@ -58,10 +58,14 @@ export default function RevenueAnalytics({
   submissions,
   auditEntries,
 }: RevenueAnalyticsProps) {
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
   const { categoryRows, totalRevenue } = useMemo(() => {
     const totals = new Map<string, number>();
+    const counts = new Map<string, number>();
     for (const bucket of CATEGORY_BUCKETS) {
       totals.set(bucket.key, 0);
+      counts.set(bucket.key, 0);
     }
 
     let grandTotal = 0;
@@ -72,14 +76,17 @@ export default function RevenueAnalytics({
         CATEGORY_BUCKETS.find((b) => b.match(del.category || '', del.badge || '')) ||
         CATEGORY_BUCKETS[CATEGORY_BUCKETS.length - 1];
       totals.set(bucket.key, (totals.get(bucket.key) || 0) + fee);
+      counts.set(bucket.key, (counts.get(bucket.key) || 0) + 1);
     }
 
     const rows = CATEGORY_BUCKETS.map((bucket) => {
       const amount = totals.get(bucket.key) || 0;
+      const count = counts.get(bucket.key) || 0;
       const pct = grandTotal > 0 ? Math.round((amount / grandTotal) * 100) : 0;
       return {
         ...bucket,
         amount,
+        count,
         pct,
       };
     });
@@ -151,21 +158,30 @@ export default function RevenueAnalytics({
     const usableW = width - padX * 2;
     const usableH = height - padY * 2;
 
-    const points = values
-      .map((val, idx) => {
-        const x = padX + (idx / 6) * usableW;
-        const y = height - padY - (val / maxVal) * usableH;
-        return `${x.toFixed(1)},${y.toFixed(1)}`;
-      })
-      .join(' ');
+    const coords = values.map((val, idx) => {
+      const x = padX + (idx / 6) * usableW;
+      const y = height - padY - (val / maxVal) * usableH;
+      return { x, y, val, label: dayKeys[idx].label };
+    });
+
+    const points = coords.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+    const areaPath =
+      coords.length > 0
+        ? `M ${coords[0].x.toFixed(1)},${(height - padY).toFixed(1)} ` +
+          coords.map((c) => `L ${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ') +
+          ` L ${coords[coords.length - 1].x.toFixed(1)},${(height - padY).toFixed(1)} Z`
+        : '';
 
     return {
       hasEnoughData,
       points,
+      areaPath,
+      coords,
       labels: dayKeys.map((d) => d.label),
       values,
       width,
       height,
+      padY,
     };
   }, [submissions, auditEntries]);
 
@@ -183,8 +199,10 @@ export default function RevenueAnalytics({
         ) : (
           <div className="space-y-3.5">
             {categoryRows.map((row) => (
-              <div key={row.key} className="grid grid-cols-[76px_1fr_auto] items-center gap-3 text-xs">
-                <span className="font-semibold text-[#1C1917] truncate">{row.label}</span>
+              <div key={row.key} className="grid grid-cols-[96px_1fr_auto] items-center gap-3 text-xs">
+                <span className="font-semibold text-[#1C1917] truncate">
+                  {row.label} <span className="text-[#78716C] font-normal">&middot; {row.count}</span>
+                </span>
                 <div className="h-3 w-full rounded-full bg-[#FAF8F5] border border-[#E7E0D6] overflow-hidden">
                   <div
                     className="h-full rounded-full min-w-[8px] transition-all duration-300"
@@ -273,12 +291,42 @@ export default function RevenueAnalytics({
               Insufficient data for trend
             </div>
           ) : (
-            <div>
+            <div className="relative">
+              {hoveredIdx !== null && sparkline.coords[hoveredIdx] && (
+                <div className="absolute -top-6 right-0 rounded-md bg-[#1C1917] px-2 py-0.5 text-[10px] font-mono font-bold text-white shadow-xs">
+                  {sparkline.coords[hoveredIdx].label}: {sparkline.coords[hoveredIdx].val}{' '}
+                  {sparkline.coords[hoveredIdx].val === 1 ? 'submission' : 'submissions'}
+                </div>
+              )}
               <svg
                 viewBox={`0 0 ${sparkline.width} ${sparkline.height}`}
                 className="w-full h-14 overflow-visible"
                 aria-label="7 day submission trend"
               >
+                <defs>
+                  <linearGradient id="etimsTrendFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#7B1123" stopOpacity="0.22" />
+                    <stop offset="100%" stopColor="#7B1123" stopOpacity="0.0" />
+                  </linearGradient>
+                </defs>
+                {[0.25, 0.55, 0.85].map((ratio) => {
+                  const gy = sparkline.padY + (sparkline.height - sparkline.padY * 2) * ratio;
+                  return (
+                    <line
+                      key={ratio}
+                      x1={8}
+                      x2={sparkline.width - 8}
+                      y1={gy}
+                      y2={gy}
+                      stroke="#E7E0D6"
+                      strokeWidth="0.8"
+                      strokeDasharray="3 3"
+                    />
+                  );
+                })}
+                {sparkline.areaPath && (
+                  <path d={sparkline.areaPath} fill="url(#etimsTrendFill)" />
+                )}
                 <polyline
                   fill="none"
                   stroke="#7B1123"
@@ -287,6 +335,27 @@ export default function RevenueAnalytics({
                   strokeLinejoin="round"
                   points={sparkline.points}
                 />
+                {sparkline.coords.map((pt, idx) => (
+                  <g key={pt.label + idx}>
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={hoveredIdx === idx ? 4 : 2.5}
+                      fill={hoveredIdx === idx ? '#BF982E' : '#7B1123'}
+                      stroke="#FFFFFF"
+                      strokeWidth="1.2"
+                    />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.y}
+                      r={10}
+                      fill="transparent"
+                      className="cursor-pointer"
+                      onMouseEnter={() => setHoveredIdx(idx)}
+                      onMouseLeave={() => setHoveredIdx(null)}
+                    />
+                  </g>
+                ))}
               </svg>
               <div className="grid grid-cols-7 text-center text-[10px] font-mono text-[#78716C] mt-1">
                 {sparkline.labels.map((lbl, i) => (

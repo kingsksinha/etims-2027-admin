@@ -16,7 +16,6 @@ import {
   ShieldCheck,
   UserCog,
 } from 'lucide-react';
-import KvUsageBadge from './KvUsageBadge';
 import type { SessionUsageStats } from '../utils/apiGuard';
 
 export type DashboardView =
@@ -119,9 +118,9 @@ export default function DashboardLayout({
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     {
       id: 'delegates',
-      label: 'Delegates & Finance',
+      label: 'Delegates',
       icon: Users,
-      badge: pendingUtrCount > 0 ? `${pendingUtrCount} pending` : delegatesCount,
+      badge: pendingUtrCount > 0 ? pendingUtrCount : delegatesCount,
       badgeTone: pendingUtrCount > 0 ? 'amber' : 'neutral',
     },
     {
@@ -246,47 +245,48 @@ export default function DashboardLayout({
         })}
       </nav>
 
-      {/* Sidebar Footer: Event Info, KV Pill, Email, Sign Out */}
-      <div className="border-t border-[#E7E0D6] p-3.5 space-y-3 bg-[#FAF8F5]/70">
-        <div className="rounded-xl border border-[#BF982E]/35 bg-white px-3 py-2">
-          <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-[#7B1123]">
-            NSIT Bihta, Patna
-          </span>
-          <span className="block text-[11px] font-medium text-[#57534E]">
-            23–24 July 2027 &bull; Physical
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-[#E7E0D6] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#1C1917]">
-            <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-500' : 'bg-amber-400'}`} />
-            <span>{cloudSynced ? 'KV Live' : 'Local Mode'}</span>
-          </span>
-          <KvUsageBadge stats={usageStats} />
-        </div>
-
-        <div className="flex items-center gap-2.5 rounded-xl bg-white border border-[#E7E0D6] px-3 py-2">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7B1123]/10 text-[#7B1123] font-heading text-xs font-black uppercase">
-            {userEmail.slice(0, 1)}
+      {/* Sidebar Footer: Consolidated Event/System Card & User Profile Bar */}
+      <div className="border-t border-[#E7E0D6] p-3.5 space-y-2.5 bg-[#FAF8F5]/70">
+        <div className="rounded-xl border border-[#BF982E]/35 bg-white px-3 py-2.5 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#7B1123]">
+              NSIT Bihta, Patna
+            </span>
+            <span className="text-[10px] font-mono text-[#57534E]">23–24 Jul &apos;27</span>
           </div>
-          <div className="min-w-0">
-            <span className="block text-[9px] font-mono uppercase tracking-wider text-[#78716C]">
-              Signed in as
+          <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E7E0D6]/70 text-[10px] font-mono text-[#57534E]">
+            <span className="inline-flex items-center gap-1.5 font-bold text-[#1C1917]">
+              <span className={`h-2 w-2 rounded-full ${cloudSynced ? 'bg-emerald-500' : 'bg-amber-400'}`} />
+              <span>{cloudSynced ? 'KV Live' : 'Local'}</span>
             </span>
-            <span className="block text-[11px] font-semibold text-[#1C1917] truncate" title={userEmail}>
-              {userEmail}
-            </span>
+            <span title="KV commands used this session">~{usageStats.estimatedCommands} cmds</span>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onLogout}
-          className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[#E7E0D6] bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 px-3 py-2 text-xs font-bold text-[#57534E] transition-colors cursor-pointer"
-        >
-          <LogOut className="h-3.5 w-3.5" />
-          <span>Sign Out</span>
-        </button>
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-[#E7E0D6] px-3 py-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#7B1123]/10 text-[#7B1123] font-heading text-xs font-black uppercase">
+              {userEmail.slice(0, 1)}
+            </div>
+            <div className="min-w-0">
+              <span className="block text-[9px] font-mono uppercase tracking-wider text-[#78716C]">
+                Signed in as
+              </span>
+              <span className="block text-[11px] font-semibold text-[#1C1917] truncate" title={userEmail}>
+                {userEmail}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            title="Sign Out"
+            aria-label="Sign Out"
+            className="shrink-0 rounded-lg p-1.5 text-[#57534E] hover:bg-red-50 hover:text-red-700 transition-colors cursor-pointer"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
       </div>
     </div>
   );
