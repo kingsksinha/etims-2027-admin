@@ -149,6 +149,60 @@ export async function sendBroadcastAnnouncement(payload: {
   };
 }
 
+export async function fetchEmailLogs(): Promise<{
+  ok: boolean;
+  logs: import('../types').EmailDeliveryLogEntry[];
+  counts: import('../types').EmailLogCounts;
+}> {
+  const res = await guardedFetch('/api/admin/email-logs', { credentials: 'include' });
+  if (!res.ok) {
+    return { ok: false, logs: [], counts: { total: 0, sent: 0, failed: 0, bounced: 0 } };
+  }
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: Boolean(data?.success),
+    logs: Array.isArray(data?.logs) ? data.logs : [],
+    counts: data?.counts || { total: 0, sent: 0, failed: 0, bounced: 0 },
+  };
+}
+
+export async function retryEmailLog(
+  logId: string,
+  updatedEmail?: string
+): Promise<{ ok: boolean; message: string }> {
+  const res = await guardedFetch('/api/admin/email-logs/retry', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ logId, ...(updatedEmail ? { updatedEmail } : {}) }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok && Boolean(data?.success),
+    message: data?.message || (res.ok ? 'Email resent.' : 'Retry failed.'),
+  };
+}
+
+export async function retryAllFailedEmails(): Promise<{
+  ok: boolean;
+  attempted: number;
+  succeeded: number;
+  stillFailed: number;
+}> {
+  const res = await guardedFetch('/api/admin/email-logs/retry-all', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok && Boolean(data?.success),
+    attempted: Number(data?.attempted || 0),
+    succeeded: Number(data?.succeeded || 0),
+    stillFailed: Number(data?.stillFailed || 0),
+  };
+}
+
 export async function fetchCloudSubmissions(): Promise<{
   cloudSynced: boolean;
   submissions: StoredSubmission[];

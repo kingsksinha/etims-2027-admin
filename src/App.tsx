@@ -16,6 +16,7 @@ import SiteCmsEditor from './components/SiteCmsEditor';
 import FacultyAccessPanel from './components/FacultyAccessPanel';
 import BroadcastPanel from './components/BroadcastPanel';
 import AuditLogPanel from './components/AuditLogPanel';
+import EmailDeliveryPanel from './components/EmailDeliveryPanel';
 import DetailDrawer from './components/DetailDrawer';
 import SessionTimeoutGuard from './components/SessionTimeoutGuard';
 import { useToast } from './context/ToastContext';
@@ -31,12 +32,21 @@ import {
   fetchAuditLog,
   fetchCloudDelegates,
   fetchCloudSubmissions,
+  fetchEmailLogs,
   logoutAdmin,
   patchDelegateRecord,
   patchSubmissionStatus,
   sendDelegatePassEmail,
 } from './utils/apiClient';
-import type { AdminUser, AuditLogEntry, ReviewStatus, StoredDelegate, StoredSubmission } from './types';
+import type {
+  AdminUser,
+  AuditLogEntry,
+  EmailDeliveryLogEntry,
+  EmailLogCounts,
+  ReviewStatus,
+  StoredDelegate,
+  StoredSubmission,
+} from './types';
 
 const VALID_VIEWS: DashboardView[] = [
   'overview',
@@ -90,6 +100,10 @@ export default function App() {
   const [delegates, setDelegates] = useState<StoredDelegate[]>([]);
   const [submissions, setSubmissions] = useState<StoredSubmission[]>([]);
   const [auditEntries, setAuditEntries] = useState<AuditLogEntry[]>([]);
+  const [emailLogs, setEmailLogs] = useState<EmailDeliveryLogEntry[]>([]);
+  const [emailCounts, setEmailCounts] = useState<EmailLogCounts>({ total: 0, sent: 0, failed: 0, bounced: 0 });
+  const [emailLogsLoading, setEmailLogsLoading] = useState(false);
+  const [auditSubTab, setAuditSubTab] = useState<'activity' | 'email'>('activity');
   const [cloudSynced, setCloudSynced] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [verifiedBanner, setVerifiedBanner] = useState<StoredDelegate | null>(null);
@@ -141,20 +155,26 @@ export default function App() {
       const canDelegates = allowedViews.includes('delegates') || allowedViews.includes('checkin');
       const canSubmissions = allowedViews.includes('submissions');
       const canCms = allowedViews.includes('cms');
+      const canEmailLogs = allowedViews.includes('audit') || allowedViews.includes('delegates');
 
-      const [delRes, subRes, auditRes, cmsRes] = await Promise.all([
+      const [delRes, subRes, auditRes, cmsRes, emailRes] = await Promise.all([
         canDelegates ? fetchCloudDelegates() : Promise.resolve(null),
         canSubmissions ? fetchCloudSubmissions() : Promise.resolve(null),
         fetchAuditLog(),
         canCms
           ? guardedFetch('/api/site-config').then((r) => (r.ok ? r.json() : null)).catch(() => null)
           : Promise.resolve(null),
+        canEmailLogs ? fetchEmailLogs() : Promise.resolve(null),
       ]);
 
       setCloudSynced(Boolean(delRes?.cloudSynced ?? subRes?.cloudSynced));
       setDelegates(delRes?.delegates || []);
       setSubmissions(subRes?.submissions || []);
       setAuditEntries(auditRes);
+      if (emailRes) {
+        setEmailLogs(emailRes.logs);
+        setEmailCounts(emailRes.counts);
+      }
       setCmsUpdatedAt(cmsRes?.config?.updatedAt || null);
       setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
       setUsageStats(getSessionUsageStats());
@@ -614,6 +634,7 @@ export default function App() {
         pendingUtrCount={pendingUtrCount}
         submissionsCount={submissions.length}
         auditCount={auditEntries.length}
+        failedEmailCount={emailCounts.failed + emailCounts.bounced}
         cloudSynced={cloudSynced}
         usageStats={usageStats}
         syncing={syncing}
@@ -765,11 +786,63 @@ export default function App() {
         )}
 
         {activeView === 'audit' && allowedViews.includes('audit') && (
-          <AuditLogPanel
-            entries={auditEntries}
-            title={isReviewer ? 'Reviewer Audit Trail' : 'Activity Audit Trail'}
-            defaultExpanded
-          />
+          <div className="space-y-4">
+            <div className="inline-flex rounded-xl border border-[#E7E0D6] bg-white p-1 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => setAuditSubTab('activity')}
+                className={`rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  auditSubTab === 'activity'
+                    ? 'bg-[#7B1123] text-white'
+                    : 'text-[#57534E] hover:text-[#7B1123]'
+                }`}
+              >
+                System Activity
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditSubTab('email')}
+                className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  auditSubTab === 'email'
+                    ? 'bg-[#7B1123] text-white'
+                    : 'text-[#57534E] hover:text-[#7B1123]'
+                }`}
+              >
+                <span>Email Delivery</span>
+                {emailCounts.failed + emailCounts.bounced > 0 && (
+                  <span className="rounded-full bg-red-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                    {emailCounts.failed + emailCounts.bounced}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {auditSubTab === 'activity' ? (
+              <AuditLogPanel
+                entries={auditEntries}
+                title={isReviewer ? 'Reviewer Audit Trail' : 'Activity Audit Trail'}
+                defaultExpanded
+              />
+            ) : (
+              <EmailDeliveryPanel
+                logs={emailLogs}
+                counts={emailCounts}
+                loading={emailLogsLoading}
+                onRefresh={async () => {
+                  setEmailLogsLoading(true);
+                  const res = await fetchEmailLogs();
+                  setEmailLogs(res.logs);
+                  setEmailCounts(res.counts);
+                  setEmailLogsLoading(false);
+                }}
+                onToast={addToast}
+                onAuditChanged={() => {
+                  void fetchAuditLog().then(setAuditEntries);
+                  void fetchCloudDelegates().then((r) => setDelegates(r.delegates));
+                }}
+              />
+            )}
+          </div>
         )}
       </DashboardLayout>
 

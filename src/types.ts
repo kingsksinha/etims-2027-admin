@@ -68,6 +68,35 @@ export interface BroadcastLogEntry {
   deliveryResults?: Array<{ email: string; ok: boolean }>;
 }
 
+export type EmailTemplateType =
+  | 'VERIFIED_PASS'
+  | 'UTR_REJECTED'
+  | 'MANUSCRIPT_STATUS'
+  | 'FACULTY_INVITE'
+  | 'GENERAL';
+
+export type EmailDeliveryStatus = 'sent' | 'failed' | 'bounced';
+
+export interface EmailDeliveryLogEntry {
+  id: string;
+  to: string;
+  passId?: string;
+  template: EmailTemplateType;
+  subject: string;
+  status: EmailDeliveryStatus;
+  providerId?: string;
+  error?: string;
+  attempts: number;
+  timestamp: string;
+}
+
+export interface EmailLogCounts {
+  total: number;
+  sent: number;
+  failed: number;
+  bounced: number;
+}
+
 export interface AdminUser {
   email: string;
   role: string;

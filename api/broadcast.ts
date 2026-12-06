@@ -1,3 +1,4 @@
+import { sendAndLogEmail } from './_mailer.js';
 import {
   KV_AUDIT_KEY,
   KV_DELEGATES_KEY,
@@ -121,50 +122,19 @@ function wrapInEmailShell(subject: string, innerHtml: string): string {
 </html>`;
 }
 
-function extractSenderEmail(raw: string): string {
-  const match = raw.match(/<([^>]+)>/);
-  return (match ? match[1] : raw).trim();
-}
-
 async function sendSingleBroadcastEmail(
   toEmail: string,
   subject: string,
-  html: string
+  html: string,
+  passId?: string
 ): Promise<boolean> {
-  const brevoKey = process.env.BREVO_API_KEY?.trim();
-  const resendKey = process.env.RESEND_API_KEY?.trim();
-  if (!brevoKey && !resendKey) return false;
-
-  const signal = AbortSignal.timeout(4500);
-  if (brevoKey) {
-    const senderRaw =
-      process.env.BROADCAST_FROM_EMAIL?.trim() ||
-      process.env.BREVO_SENDER_EMAIL?.trim() ||
-      process.env.OTP_FROM_EMAIL?.trim() ||
-      'etims2027@gmail.com';
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-      method: 'POST',
-      headers: { 'api-key': brevoKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sender: { name: 'ETIMS 2027', email: extractSenderEmail(senderRaw) },
-        to: [{ email: toEmail }],
-        subject,
-        htmlContent: html,
-      }),
-      signal,
-    });
-    return res.ok;
-  }
-
-  const fromEmail =
-    process.env.BROADCAST_FROM_EMAIL?.trim() ||
-    process.env.OTP_FROM_EMAIL?.trim() ||
-    'ETIMS 2027 <noreply@nsiterp.in>';
-  const res = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${resendKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: fromEmail, to: [toEmail], subject, html }),
-    signal,
+  const res = await sendAndLogEmail({
+    to: toEmail,
+    subject,
+    html,
+    template: 'GENERAL',
+    passId,
+    fromOverride: process.env.BROADCAST_FROM_EMAIL?.trim(),
   });
   return res.ok;
 }
@@ -336,7 +306,7 @@ export default async function handler(req: any, res: any) {
             : `[ETIMS 2027] ${subjBase}`;
           const bodyHtml = substituteVars(sanitizedHtml, mergedVars, true);
           const fullHtml = wrapInEmailShell(subjBase, bodyHtml);
-          const ok = await sendSingleBroadcastEmail(r.email, finalSubject, fullHtml).catch(
+          const ok = await sendSingleBroadcastEmail(r.email, finalSubject, fullHtml, r.delegateId).catch(
             () => false
           );
           if (ok) sentCount += 1;

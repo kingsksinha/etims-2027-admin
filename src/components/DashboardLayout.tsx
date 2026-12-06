@@ -40,6 +40,7 @@ interface DashboardLayoutProps {
   pendingUtrCount: number;
   submissionsCount: number;
   auditCount: number;
+  failedEmailCount?: number;
   cloudSynced: boolean;
   usageStats: SessionUsageStats;
   syncing: boolean;
@@ -96,6 +97,7 @@ export default function DashboardLayout({
   pendingUtrCount,
   submissionsCount,
   auditCount,
+  failedEmailCount = 0,
   cloudSynced,
   usageStats,
   syncing,
@@ -112,7 +114,7 @@ export default function DashboardLayout({
     label: string;
     icon: typeof LayoutDashboard;
     badge?: number | string;
-    badgeTone?: 'amber' | 'neutral';
+    badgeTone?: 'amber' | 'red' | 'neutral';
   }> = [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     {
@@ -153,8 +155,8 @@ export default function DashboardLayout({
       id: 'audit',
       label: 'Activity Audit Log',
       icon: History,
-      badge: auditCount,
-      badgeTone: 'neutral',
+      badge: failedEmailCount > 0 ? `${failedEmailCount} failed` : auditCount,
+      badgeTone: failedEmailCount > 0 ? 'red' : 'neutral',
     },
   ];
 
@@ -227,7 +229,9 @@ export default function DashboardLayout({
               {item.badge !== undefined && (
                 <span
                   className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-mono font-bold ${
-                    item.badgeTone === 'amber'
+                    item.badgeTone === 'red'
+                      ? 'bg-red-600 text-white'
+                      : item.badgeTone === 'amber'
                       ? 'bg-amber-400 text-[#1C1917]'
                       : isActive
                       ? 'bg-white/20 text-white'

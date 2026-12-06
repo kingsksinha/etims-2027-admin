@@ -216,7 +216,7 @@ const LOCAL_DEV_STORE: Record<string, any[]> = {
   ],
 };
 
-async function kvRequest(path: string, init?: { method?: string; body?: string }): Promise<any> {
+export async function kvRequest(path: string, init?: { method?: string; body?: string }): Promise<any> {
   const baseUrl = process.env.KV_REST_API_URL?.replace(/\/$/, '');
   const token = process.env.KV_REST_API_TOKEN;
   if (!baseUrl || !token) return null;
