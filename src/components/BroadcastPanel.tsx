@@ -42,25 +42,43 @@ const AUDIENCE_OPTIONS: Array<{ value: string; label: string }> = [
   })),
 ];
 
-function computeEligibleCount(
+interface EligibleRecipientPreview {
+  email: string;
+  fullName: string;
+  delegateId: string;
+  institution: string;
+  category: string;
+}
+
+function resolveEligibleRecipients(
   audience: string,
   delegates: StoredDelegate[],
   submissions: StoredSubmission[]
-): number {
+): EligibleRecipientPreview[] {
   const validDelegates = delegates.filter((d) => d.email && d.email.includes('@'));
   if (audience.startsWith('track-')) {
     const code = audience.replace('track-', '').toUpperCase();
     const num = code.replace(/^T/, '');
-    const emails = new Set<string>();
+    const seen = new Set<string>();
+    const out: EligibleRecipientPreview[] = [];
     for (const s of submissions) {
       const tid = String(s.trackId || '').toUpperCase();
       const title = String(s.trackTitle || '').toUpperCase();
       if (tid === code || tid === `TRACK-${num}` || tid === num || title.includes(code)) {
         const em = String(s.email || '').trim().toLowerCase();
-        if (em.includes('@')) emails.add(em);
+        if (!em.includes('@') || seen.has(em)) continue;
+        seen.add(em);
+        const del = validDelegates.find((d) => d.email.trim().toLowerCase() === em);
+        out.push({
+          email: em,
+          fullName: s.authorName || del?.fullName || 'Author',
+          delegateId: s.trackingId || del?.delegateId || 'ETIMS27',
+          institution: s.institution || del?.institution || 'NSIT Bihta',
+          category: del?.category || 'Author',
+        });
       }
     }
-    return emails.size;
+    return out;
   }
 
   let filtered = validDelegates;
@@ -78,7 +96,21 @@ function computeEligibleCount(
     );
   }
 
-  return new Set(filtered.map((d) => d.email.trim().toLowerCase())).size;
+  const seen = new Set<string>();
+  const out: EligibleRecipientPreview[] = [];
+  for (const d of filtered) {
+    const em = d.email.trim().toLowerCase();
+    if (!em || seen.has(em)) continue;
+    seen.add(em);
+    out.push({
+      email: em,
+      fullName: d.fullName || 'Delegate',
+      delegateId: d.delegateId || 'ETIMS27',
+      institution: d.institution || '',
+      category: d.category || d.badge || 'Delegate',
+    });
+  }
+  return out;
 }
 
 function sanitizePreviewHtml(raw: string): string {
@@ -108,6 +140,7 @@ export default function BroadcastPanel({
     date: '23 July 2027',
   });
   const [showPreview, setShowPreview] = useState(true);
+  const [showRecipients, setShowRecipients] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [sending, setSending] = useState(false);
 
@@ -155,8 +188,13 @@ export default function BroadcastPanel({
     }
   };
 
+  const eligibleRecipients = useMemo(
+    () => resolveEligibleRecipients(targetAudience, delegates, submissions),
+    [targetAudience, delegates, submissions]
+  );
+
   const sampleVars = useMemo(() => {
-    const sampleDel = delegates[0];
+    const sampleDel = eligibleRecipients[0] || delegates[0];
     return {
       fullName: sampleDel?.fullName || 'Suryakant Sinha',
       delegateId: sampleDel?.delegateId || 'ETIMS27-FAC-3041',
@@ -164,7 +202,7 @@ export default function BroadcastPanel({
       category: sampleDel?.category || 'Faculty / Academicians',
       ...roomVars,
     };
-  }, [delegates, roomVars]);
+  }, [eligibleRecipients, delegates, roomVars]);
 
   const previewSubject = useMemo(
     () => substituteBroadcastPlaceholders(subject, sampleVars, false),
@@ -181,10 +219,7 @@ export default function BroadcastPanel({
     [effectiveHtmlBody, sampleVars]
   );
 
-  const eligibleCount = useMemo(
-    () => computeEligibleCount(targetAudience, delegates, submissions),
-    [targetAudience, delegates, submissions]
-  );
+  const eligibleCount = eligibleRecipients.length;
 
   const batchCount = Math.min(50, eligibleCount);
   const queuedCount = Math.max(0, eligibleCount - 50);
@@ -274,30 +309,66 @@ export default function BroadcastPanel({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#7B1123] text-[#F3D993]">
-            <Megaphone className="h-5 w-5" />
+      <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#7B1123] text-[#F3D993]">
+              <Megaphone className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="font-heading text-lg font-extrabold text-[#1C1917]">
+                Send Conference Announcement
+              </h2>
+              <p className="text-xs text-[#57534E] mt-0.5 flex items-center gap-1.5">
+                <Info className="h-3.5 w-3.5 text-[#BF982E] shrink-0" />
+                <span>
+                  Rate limit: max <strong>50 emails per request</strong>. Larger audiences queue remaining recipients for the next batch.
+                </span>
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="font-heading text-lg font-extrabold text-[#1C1917]">
-              Send Conference Announcement
-            </h2>
-            <p className="text-xs text-[#57534E] mt-0.5 flex items-center gap-1.5">
-              <Info className="h-3.5 w-3.5 text-[#BF982E] shrink-0" />
-              <span>
-                Rate limit: max <strong>50 emails per request</strong>. Larger audiences queue remaining recipients for the next batch.
-              </span>
-            </p>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowRecipients((p) => !p)}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#BF982E]/50 bg-[#FAF8F5] hover:border-[#7B1123] px-3.5 py-2 text-xs font-mono font-bold text-[#7B1123] shrink-0 cursor-pointer transition-colors"
+            title="Click to inspect eligible recipients"
+          >
+            <Users className="h-4 w-4 text-[#BF982E]" />
+            <span>
+              Sending to {batchCount} of {eligibleCount} eligible
+            </span>
+            {showRecipients ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+          </button>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-xl border border-[#BF982E]/40 bg-[#FAF8F5] px-3.5 py-2 text-xs font-mono font-bold text-[#7B1123] shrink-0">
-          <Users className="h-4 w-4 text-[#BF982E]" />
-          <span>
-            Sending to {batchCount} of {eligibleCount} eligible
-          </span>
-        </div>
+        {showRecipients && (
+          <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3">
+            <div className="text-[10px] font-mono font-bold uppercase text-[#57534E] mb-2">
+              Eligible Recipients ({eligibleCount})
+            </div>
+            {eligibleRecipients.length === 0 ? (
+              <p className="text-xs text-[#78716C]">No matching recipients for this audience.</p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                {eligibleRecipients.map((r, idx) => (
+                  <span
+                    key={r.email}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] ${
+                      idx < 50
+                        ? 'bg-white border-[#E7E0D6] text-[#1C1917]'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                    }`}
+                  >
+                    <strong className="font-semibold">{r.fullName}</strong>
+                    <span className="font-mono text-[10px] text-[#7B1123]">{r.delegateId}</span>
+                    <span className="text-[#57534E]">&lt;{r.email}&gt;</span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Composer + Live Preview Grid */}
@@ -702,13 +773,32 @@ export default function BroadcastPanel({
                 </p>
               </div>
             </div>
-            <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs space-y-1">
+            <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-3 text-xs space-y-1.5">
               <div>
                 <strong className="text-[#78716C]">Subject:</strong> {subject}
               </div>
               <div>
                 <strong className="text-[#78716C]">Audience:</strong> {targetAudience}
               </div>
+              {eligibleRecipients.length > 0 && (
+                <div className="pt-1 border-t border-[#E7E0D6]">
+                  <strong className="text-[#78716C] block mb-1">Recipients:</strong>
+                  <div className="max-h-28 overflow-y-auto space-y-0.5 text-[11px]">
+                    {eligibleRecipients.slice(0, 8).map((r) => (
+                      <div key={r.email} className="truncate">
+                        <span className="font-semibold text-[#1C1917]">{r.fullName}</span>{' '}
+                        <span className="font-mono text-[#7B1123]">({r.delegateId})</span> &bull;{' '}
+                        <span className="text-[#57534E]">{r.email}</span>
+                      </div>
+                    ))}
+                    {eligibleRecipients.length > 8 && (
+                      <div className="font-mono text-[10px] text-[#78716C]">
+                        +{eligibleRecipients.length - 8} more recipients
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
             <div className="flex justify-end gap-2">
               <button
