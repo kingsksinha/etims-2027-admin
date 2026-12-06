@@ -173,9 +173,13 @@ export default function BroadcastPanel({
 
   const handleModeSwitch = (mode: 'simple' | 'html') => {
     if (mode === editorMode) return;
+    const preset = BROADCAST_TEMPLATES[templateId];
     if (mode === 'html') {
-      // Populate HTML editor from current simple text if switching to HTML/CSS
-      setHtmlContent(plainTextToEmailHtml(plainMessage) || BROADCAST_TEMPLATES[templateId].html);
+      if (plainMessage.trim() === preset.plainText.trim()) {
+        setHtmlContent(preset.html);
+      } else {
+        setHtmlContent(plainTextToEmailHtml(plainMessage) || preset.html);
+      }
     }
     setEditorMode(mode);
   };
