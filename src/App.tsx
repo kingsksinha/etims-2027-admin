@@ -195,11 +195,32 @@ export default function App() {
   }, [allowedViews]);
 
   useEffect(() => {
+    let hasTabSession = false;
+    try {
+      hasTabSession = sessionStorage.getItem('etims_admin_tab_active') === '1';
+    } catch {
+      hasTabSession = false;
+    }
+
+    if (!hasTabSession) {
+      void logoutAdmin().finally(() => {
+        setUser(null);
+        setCheckingAuth(false);
+      });
+      return;
+    }
+
     checkSession().then((u) => {
       setUser(u);
       if (u) {
         const allowed = getAllowedViewsForUser(u);
         setActiveView(sanitizeViewForUser(getInitialViewFromUrl(), allowed));
+      } else {
+        try {
+          sessionStorage.removeItem('etims_admin_tab_active');
+        } catch {
+          // ignore
+        }
       }
       setCheckingAuth(false);
     });
@@ -741,6 +762,7 @@ export default function App() {
     logAudit('Sign out', user?.email || 'admin', 'Secretariat session ended');
     try {
       sessionStorage.removeItem('etims_admin_locked');
+      sessionStorage.removeItem('etims_admin_tab_active');
     } catch {
       // ignore
     }
@@ -770,6 +792,11 @@ export default function App() {
     return (
       <LoginScreen
         onSuccess={(u) => {
+          try {
+            sessionStorage.setItem('etims_admin_tab_active', '1');
+          } catch {
+            // ignore
+          }
           setUser(u);
           const allowed = getAllowedViewsForUser(u);
           setActiveView(sanitizeViewForUser('overview', allowed));

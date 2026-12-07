@@ -177,7 +177,7 @@ export default async function handler(req: any, res: any) {
     const token = signJwt(sessionUser);
     res.setHeader(
       'Set-Cookie',
-      `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; Max-Age=28800; SameSite=Strict${isProd ? '; Secure' : ''}`
+      `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Strict${isProd ? '; Secure' : ''}`
     );
     res.status(200).json({
       success: true,
