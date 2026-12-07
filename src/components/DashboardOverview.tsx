@@ -54,6 +54,7 @@ interface TrackStat {
 
 interface DashboardOverviewProps {
   isReviewer: boolean;
+  allowedViews: DashboardView[];
   delegates: StoredDelegate[];
   submissions: StoredSubmission[];
   auditEntries: AuditLogEntry[];
@@ -67,6 +68,7 @@ interface DashboardOverviewProps {
 
 export default function DashboardOverview({
   isReviewer,
+  allowedViews,
   delegates,
   submissions,
   auditEntries,
@@ -85,6 +87,11 @@ export default function DashboardOverview({
   const submittedCount = submissions.filter((s) => (s.reviewStatus || 'Submitted') === 'Submitted').length;
   const underReviewCount = submissions.filter((s) => s.reviewStatus === 'Under Review').length;
   const acceptedCount = submissions.filter((s) => s.reviewStatus === 'Accepted').length;
+  const canView = (view: DashboardView) => allowedViews.includes(view);
+  const showDelegatesAction = canView('delegates');
+  const showCheckinAction = canView('checkin');
+  const showCmsEdit = canView('cms');
+  const showAuditLink = canView('audit');
 
   return (
     <div className="space-y-6">
@@ -273,17 +280,19 @@ export default function DashboardOverview({
               </div>
             ) : (
               <div className="space-y-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('delegates', 'pending')}
-                  className="w-full flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 hover:border-amber-400 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
-                >
-                  <span className="font-semibold text-amber-950">
-                    {pendingUtrCount} Pending UTR verification{pendingUtrCount === 1 ? '' : 's'}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-amber-700" />
-                </button>
-                {duplicateUtrCount > 0 && (
+                {showDelegatesAction && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('delegates', 'pending')}
+                    className="w-full flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/70 hover:border-amber-400 px-3.5 py-2.5 text-left transition-colors cursor-pointer"
+                  >
+                    <span className="font-semibold text-amber-950">
+                      {pendingUtrCount} Pending UTR verification{pendingUtrCount === 1 ? '' : 's'}
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-amber-700" />
+                  </button>
+                )}
+                {showDelegatesAction && duplicateUtrCount > 0 && (
                   <button
                     type="button"
                     onClick={() => onNavigate('delegates')}
@@ -295,16 +304,23 @@ export default function DashboardOverview({
                     <ArrowRight className="h-3.5 w-3.5 text-red-700" />
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onNavigate('checkin')}
-                  className="w-full flex items-center justify-between rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] px-3.5 py-2.5 text-left transition-colors cursor-pointer"
-                >
-                  <span className="font-semibold text-[#1C1917]">
-                    Open Event-Day QR Check-In Desk
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#7B1123]" />
-                </button>
+                {showCheckinAction && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('checkin')}
+                    className="w-full flex items-center justify-between rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] px-3.5 py-2.5 text-left transition-colors cursor-pointer"
+                  >
+                    <span className="font-semibold text-[#1C1917]">
+                      Open Event-Day QR Check-In Desk
+                    </span>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#7B1123]" />
+                  </button>
+                )}
+                {!showDelegatesAction && !showCheckinAction && (
+                  <p className="text-xs text-[#78716C] py-3 text-center">
+                    No pending actions assigned to your role.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -318,13 +334,15 @@ export default function DashboardOverview({
                 <History className="h-4 w-4 text-[#7B1123]" />
                 <span>Recent Activity</span>
               </h3>
-              <button
-                type="button"
-                onClick={() => onNavigate('audit')}
-                className="text-[11px] font-mono font-bold text-[#7B1123] hover:underline cursor-pointer"
-              >
-                View Full Log →
-              </button>
+              {showAuditLink && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('audit')}
+                  className="text-[11px] font-mono font-bold text-[#7B1123] hover:underline cursor-pointer"
+                >
+                  View Full Log →
+                </button>
+              )}
             </div>
 
             {auditEntries.length === 0 ? (
@@ -398,15 +416,17 @@ export default function DashboardOverview({
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => onNavigate('cms')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
-              >
-                <span>Edit Portal Content</span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#F3D993]" />
-              </button>
+            <div className={`grid gap-2 ${showCmsEdit ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {showCmsEdit && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate('cms')}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3 py-2.5 text-xs font-bold text-white shadow-xs transition-colors cursor-pointer"
+                >
+                  <span>Edit Portal Content</span>
+                  <ArrowRight className="h-3.5 w-3.5 text-[#F3D993]" />
+                </button>
+              )}
               <a
                 href="https://etims--2027.vercel.app/"
                 target="_blank"

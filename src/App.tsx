@@ -722,6 +722,7 @@ export default function App() {
         {activeView === 'overview' && (
           <DashboardOverview
             isReviewer={isReviewer}
+            allowedViews={allowedViews}
             delegates={delegates}
             submissions={submissions}
             auditEntries={auditEntries}
