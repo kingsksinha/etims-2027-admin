@@ -4,11 +4,12 @@ import { printSubmissionPass } from '../utils/printPass';
 import TableCheckbox from './TableCheckbox';
 import type { ReviewStatus, StoredSubmission } from '../types';
 
-type ManuscriptFilter = 'All' | 'Submitted' | 'Under Review' | 'Accepted';
+type ManuscriptFilter = 'All' | 'Submitted' | 'Plagiarism Check' | 'Under Review' | 'Accepted';
 
 const MANUSCRIPT_FILTERS: { label: ManuscriptFilter; param: string }[] = [
   { label: 'All', param: 'all' },
   { label: 'Submitted', param: 'submitted' },
+  { label: 'Plagiarism Check', param: 'plagiarism-check' },
   { label: 'Under Review', param: 'under-review' },
   { label: 'Accepted', param: 'accepted' },
 ];
@@ -56,17 +57,20 @@ export default function ManuscriptsTable({
 
   const counts = useMemo(() => {
     let submitted = 0;
+    let plagiarismCheck = 0;
     let underReview = 0;
     let accepted = 0;
     for (const s of submissions) {
       const st: ReviewStatus = s.reviewStatus || 'Submitted';
       if (st === 'Accepted') accepted += 1;
       else if (st === 'Under Review') underReview += 1;
+      else if (st === 'Plagiarism Check') plagiarismCheck += 1;
       else submitted += 1;
     }
     return {
       All: submissions.length,
       Submitted: submitted,
+      'Plagiarism Check': plagiarismCheck,
       'Under Review': underReview,
       Accepted: accepted,
     };
@@ -207,6 +211,8 @@ export default function ManuscriptsTable({
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                             : status === 'Under Review'
                             ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : status === 'Plagiarism Check'
+                            ? 'bg-sky-50 text-sky-700 border-sky-200'
                             : 'bg-[#7B1123]/10 text-[#7B1123] border-[#7B1123]/25'
                         }`}
                       >

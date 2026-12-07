@@ -133,7 +133,8 @@ export function exportManuscriptsExcel(filename: string, submissions: StoredSubm
   const stamp = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
   const acceptedCount = submissions.filter((s) => s.reviewStatus === 'Accepted').length;
   const underReviewCount = submissions.filter((s) => s.reviewStatus === 'Under Review').length;
-  const submittedCount = submissions.length - acceptedCount - underReviewCount;
+  const plagiarismCount = submissions.filter((s) => s.reviewStatus === 'Plagiarism Check').length;
+  const submittedCount = submissions.length - acceptedCount - underReviewCount - plagiarismCount;
 
   const manuscriptRows: ExcelCellInput[][] = submissions.map((s) => [
     s.trackingId,
@@ -153,7 +154,7 @@ export function exportManuscriptsExcel(filename: string, submissions: StoredSubm
   const manuscriptsSheet: ExcelSheet = {
     name: 'Manuscripts',
     title: 'ETIMS 2027 — Manuscript & Peer Review Registry',
-    subtitle: `Generated ${stamp} IST • ${submissions.length} Submissions (${acceptedCount} Accepted, ${underReviewCount} Under Review, ${submittedCount} Submitted)`,
+    subtitle: `Generated ${stamp} IST • ${submissions.length} Submissions (${acceptedCount} Accepted, ${underReviewCount} Under Review, ${plagiarismCount} Plagiarism Check, ${submittedCount} Submitted)`,
     headers: [
       'Tracking ID',
       'Paper Title',
@@ -187,6 +188,7 @@ export function exportManuscriptsExcel(filename: string, submissions: StoredSubm
     ['Total Manuscripts', submissions.length, 'All research tracks'],
     ['Accepted', acceptedCount, 'Approved for presentation'],
     ['Under Review', underReviewCount, 'Assigned to track reviewers'],
+    ['Plagiarism Check', plagiarismCount, 'Undergoing similarity screening'],
     ['Submitted (New)', submittedCount, 'Awaiting initial screening'],
     ['', '', ''],
     ['TRACK BREAKDOWN', 'Submissions', 'Accepted / Under Review'],

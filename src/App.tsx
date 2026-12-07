@@ -305,7 +305,13 @@ export default function App() {
 
   const handleCycleStatus = async (trackingId: string, current: ReviewStatus) => {
     const next: ReviewStatus =
-      current === 'Submitted' ? 'Under Review' : current === 'Under Review' ? 'Accepted' : 'Submitted';
+      current === 'Submitted'
+        ? 'Plagiarism Check'
+        : current === 'Plagiarism Check'
+        ? 'Under Review'
+        : current === 'Under Review'
+        ? 'Accepted'
+        : 'Submitted';
     await handleSetSubmissionStatus(trackingId, next);
   };
 
@@ -906,6 +912,14 @@ export default function App() {
             <div className="flex flex-wrap items-center gap-2">
               {activeView === 'submissions' && (
                 <>
+                  <button
+                    type="button"
+                    disabled={bulkProcessing}
+                    onClick={() => handleBulkSubmissionStatus('Plagiarism Check')}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Plagiarism Check'}
+                  </button>
                   <button
                     type="button"
                     disabled={bulkProcessing}

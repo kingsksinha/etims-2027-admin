@@ -1,4 +1,4 @@
-export type ReviewStatus = 'Submitted' | 'Under Review' | 'Accepted';
+export type ReviewStatus = 'Submitted' | 'Plagiarism Check' | 'Under Review' | 'Accepted';
 
 export interface StoredSubmission {
   trackingId: string;

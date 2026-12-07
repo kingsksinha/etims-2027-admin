@@ -28,6 +28,7 @@ interface DetailDrawerProps {
 
 const REVIEW_STAGES: { status: ReviewStatus; stageLabel: string }[] = [
   { status: 'Submitted', stageLabel: 'Submitted' },
+  { status: 'Plagiarism Check', stageLabel: 'Plagiarism Check' },
   { status: 'Under Review', stageLabel: 'Under Review' },
   { status: 'Accepted', stageLabel: 'Accepted' },
 ];
@@ -355,7 +356,7 @@ export default function DetailDrawer({
                 <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
                   Set Review Stage (Syncs Live to Public Tracker)
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {REVIEW_STAGES.map((item) => {
                     const active = subStatus === item.status;
                     return (
@@ -364,12 +365,14 @@ export default function DetailDrawer({
                         type="button"
                         onClick={() => onSetStatus(sub.trackingId, item.status)}
                         aria-pressed={active}
-                        className={`rounded-xl px-2.5 py-2 text-[11px] font-bold border transition-all cursor-pointer ${
+                        className={`rounded-xl px-2 py-2 text-[11px] font-bold border transition-all cursor-pointer ${
                           active
                             ? item.status === 'Accepted'
                               ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                               : item.status === 'Under Review'
                               ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                              : item.status === 'Plagiarism Check'
+                              ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
                               : 'bg-[#7B1123] text-white border-[#7B1123] shadow-xs'
                             : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#7B1123]/40'
                         }`}

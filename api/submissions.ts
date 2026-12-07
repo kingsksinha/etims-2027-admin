@@ -39,7 +39,7 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'PATCH') {
       const { trackingId, reviewStatus } = req.body || {};
-      if (!trackingId || !['Submitted', 'Under Review', 'Accepted'].includes(reviewStatus)) {
+      if (!trackingId || !['Submitted', 'Plagiarism Check', 'Under Review', 'Accepted'].includes(reviewStatus)) {
         res.status(400).json({ success: false, message: 'Valid trackingId and reviewStatus required.' });
         return;
       }
