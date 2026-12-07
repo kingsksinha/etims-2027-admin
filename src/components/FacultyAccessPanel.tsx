@@ -9,6 +9,9 @@ import {
   Lock,
   Globe,
   Power,
+  KeyRound,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { guardedFetch } from '../utils/apiGuard';
 import type { FacultyAccount, FacultyPermission } from '../types';
@@ -55,6 +58,11 @@ export default function FacultyAccessPanel({
   const [designation, setDesignation] = useState('');
   const [password, setPassword] = useState('');
   const [permissions, setPermissions] = useState<FacultyPermission[]>(['overview', 'submissions']);
+
+  const [pwTargetId, setPwTargetId] = useState<string | null>(null);
+  const [pwValue, setPwValue] = useState('');
+  const [pwVisible, setPwVisible] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
 
   const fetchFaculty = useCallback(async () => {
     setLoading(true);
@@ -172,6 +180,46 @@ export default function FacultyAccessPanel({
       onAuditRefresh?.();
     } catch {
       onToast('Failed to remove faculty account', 'error');
+    }
+  };
+
+  const handleOpenPasswordReset = (memberId: string) => {
+    if (pwTargetId === memberId) {
+      setPwTargetId(null);
+      setPwValue('');
+      setPwVisible(false);
+      return;
+    }
+    setPwTargetId(memberId);
+    setPwValue('');
+    setPwVisible(false);
+  };
+
+  const handleSavePassword = async (member: FacultyAccount) => {
+    if (pwValue.length < 8) {
+      onToast('New password must be at least 8 characters.', 'error');
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await guardedFetch('/api/faculty', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: member.id, password: pwValue }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.message || 'Password update failed');
+      }
+      onToast(`Password updated for ${member.name}`, 'success');
+      setPwTargetId(null);
+      setPwValue('');
+      setPwVisible(false);
+      onAuditRefresh?.();
+    } catch (err: any) {
+      onToast(err?.message || 'Failed to update password', 'error');
+    } finally {
+      setPwSaving(false);
     }
   };
 
@@ -392,7 +440,19 @@ export default function FacultyAccessPanel({
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPasswordReset(member.id)}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                        pwTargetId === member.id
+                          ? 'border-[#7B1123] bg-[#7B1123]/10 text-[#7B1123]'
+                          : 'border-[#E7E0D6] bg-white hover:border-[#7B1123] text-[#1C1917]'
+                      }`}
+                    >
+                      <KeyRound className="h-3 w-3" />
+                      <span>Change Password</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => void handleToggleActive(member)}
@@ -415,6 +475,49 @@ export default function FacultyAccessPanel({
                     </button>
                   </div>
                 </div>
+
+                {pwTargetId === member.id && (
+                  <div className="mt-3 rounded-xl border border-[#BF982E]/40 bg-[#FAF8F5] p-3 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                    <div className="relative flex-1">
+                      <input
+                        type={pwVisible ? 'text' : 'password'}
+                        minLength={8}
+                        value={pwValue}
+                        onChange={(e) => setPwValue(e.target.value)}
+                        placeholder={`New password for ${member.name} (min 8 chars)`}
+                        aria-label={`New password for ${member.name}`}
+                        className="w-full rounded-xl border border-[#E7E0D6] bg-white pl-3 pr-9 py-1.5 text-xs text-[#1C1917] focus:border-[#7B1123] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPwVisible((v) => !v)}
+                        aria-label={pwVisible ? 'Hide password' : 'Show password'}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#78716C] hover:text-[#1C1917] cursor-pointer"
+                      >
+                        {pwVisible ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={pwSaving || pwValue.length < 8}
+                        onClick={() => void handleSavePassword(member)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3.5 py-1.5 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {pwSaving && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>{pwSaving ? 'Saving...' : 'Save Password'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={pwSaving}
+                        onClick={() => handleOpenPasswordReset(member.id)}
+                        className="rounded-xl border border-[#E7E0D6] bg-white hover:bg-[#FAF8F5] px-3 py-1.5 text-[11px] font-bold text-[#57534E] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Clickable Permission Pills */}
                 <div className="mt-3 pt-3 border-t border-[#E7E0D6] flex flex-wrap items-center gap-1.5">

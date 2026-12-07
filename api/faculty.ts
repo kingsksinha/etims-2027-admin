@@ -196,7 +196,9 @@ export default async function handler(req: any, res: any) {
         ip,
         action: 'FACULTY_UPDATED',
         targetId: updated.email,
-        detail: `Updated access (${updated.active ? 'active' : 'suspended'})`,
+        detail: patch.passwordHash
+          ? 'Password reset by Super Admin'
+          : `Updated access (${updated.active ? 'active' : 'suspended'})`,
       });
 
       return res.status(200).json({ success: true, faculty: sanitizeFacultyOutput(updated) });
