@@ -233,7 +233,7 @@ export async function patchSubmissionSimilarity(
   trackingId: string,
   similarityScore: number,
   autoAdvance = false
-): Promise<{ ok: boolean; submission?: StoredSubmission }> {
+): Promise<{ ok: boolean; submission?: StoredSubmission; plagiarismEmailSent?: boolean }> {
   const res = await guardedFetch('/api/submissions', {
     method: 'PATCH',
     credentials: 'include',
@@ -241,7 +241,11 @@ export async function patchSubmissionSimilarity(
     body: JSON.stringify({ trackingId, similarityScore, autoAdvance }),
   });
   const data = await res.json().catch(() => ({}));
-  return { ok: res.ok && Boolean(data?.success), submission: data?.submission };
+  return {
+    ok: res.ok && Boolean(data?.success),
+    submission: data?.submission,
+    plagiarismEmailSent: Boolean(data?.plagiarismEmailSent),
+  };
 }
 
 export async function bulkImportSimilarityScores(
@@ -251,6 +255,8 @@ export async function bulkImportSimilarityScores(
   ok: boolean;
   updatedCount: number;
   advancedCount: number;
+  emailsSent: number;
+  emailsFailed: number;
   submissions?: StoredSubmission[];
   message?: string;
 }> {
@@ -265,6 +271,8 @@ export async function bulkImportSimilarityScores(
     ok: res.ok && Boolean(data?.success),
     updatedCount: Number(data?.updatedCount || 0),
     advancedCount: Number(data?.advancedCount || 0),
+    emailsSent: Number(data?.emailsSent || 0),
+    emailsFailed: Number(data?.emailsFailed || 0),
     submissions: Array.isArray(data?.submissions) ? data.submissions : undefined,
     message: data?.message,
   };

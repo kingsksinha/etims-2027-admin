@@ -362,15 +362,17 @@ export default function App() {
       )
     );
     addToast(
-      similarityScore <= 15
-        ? `${trackingId}: ${similarityScore}% (Passed ≤15%)`
-        : `${trackingId}: ${similarityScore}% (High Match >15%)`,
+      `${trackingId}: ${similarityScore}% (${similarityScore <= 15 ? 'Passed ≤15%' : 'High Match >15%'})${
+        res.plagiarismEmailSent ? ' • Author emailed' : ''
+      }`,
       similarityScore <= 15 ? 'success' : 'error'
     );
     logAudit(
       `Similarity recorded (${similarityScore}%)`,
       trackingId,
-      similarityScore <= 15 ? 'Passed (≤15%)' : 'High match (>15%)'
+      `${similarityScore <= 15 ? 'Passed (≤15%)' : 'High match (>15%)'}${
+        res.plagiarismEmailSent ? ' • Result emailed to author' : ''
+      }`
     );
   };
 
@@ -389,15 +391,15 @@ export default function App() {
       await loadAllData();
     }
     addToast(
-      `Updated ${res.updatedCount} manuscript score(s)${
-        res.advancedCount > 0 ? ` • ${res.advancedCount} advanced to Under Review` : ''
-      }`,
+      `Updated ${res.updatedCount} score(s)${
+        res.advancedCount > 0 ? ` • ${res.advancedCount} advanced` : ''
+      }${res.emailsSent > 0 ? ` • ${res.emailsSent} author email(s) sent` : ''}`,
       'success'
     );
     logAudit(
       `Imported similarity scores (${res.updatedCount} papers)`,
       'BATCH_SIMILARITY',
-      res.advancedCount > 0 ? `${res.advancedCount} auto-advanced to Under Review` : 'Scores recorded'
+      `${res.advancedCount} auto-advanced • ${res.emailsSent} emailed`
     );
   };
 

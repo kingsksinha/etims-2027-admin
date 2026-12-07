@@ -1,3 +1,4 @@
+import { sendPlagiarismResultEmail } from './_plagiarismMail.js';
 import {
   deleteKvItem,
   deleteKvKey,
@@ -81,7 +82,19 @@ export default async function handler(req: any, res: any) {
       }
 
       const updated = await patchKvItem(KV_SUBMISSIONS_KEY, 'trackingId', cleanId, patch);
-      res.status(200).json({ success: true, cloudSynced: hasKvConfig(), submission: updated });
+      let plagiarismEmailSent = false;
+      if (updated && typeof patch.similarityScore === 'number') {
+        const mailRes = await sendPlagiarismResultEmail(updated, patch.similarityScore).catch(() => ({
+          ok: false,
+        }));
+        plagiarismEmailSent = Boolean(mailRes.ok);
+      }
+      res.status(200).json({
+        success: true,
+        cloudSynced: hasKvConfig(),
+        submission: updated,
+        plagiarismEmailSent,
+      });
       return;
     }
 
@@ -137,10 +150,28 @@ export default async function handler(req: any, res: any) {
         });
       }
 
+      const updatedSubmissions = nextList.filter((sub: any) =>
+        scoreMap.has(String(sub?.trackingId || '').trim().toUpperCase())
+      );
+      let emailsSent = 0;
+      let emailsFailed = 0;
+      for (let i = 0; i < updatedSubmissions.length; i += 5) {
+        const chunk = updatedSubmissions.slice(i, i + 5);
+        const mailResults = await Promise.allSettled(
+          chunk.map((sub: any) => sendPlagiarismResultEmail(sub, Number(sub.similarityScore)))
+        );
+        for (const r of mailResults) {
+          if (r.status === 'fulfilled' && r.value.ok) emailsSent += 1;
+          else emailsFailed += 1;
+        }
+      }
+
       res.status(200).json({
         success: true,
         updatedCount,
         advancedCount,
+        emailsSent,
+        emailsFailed,
         submissions: nextList,
       });
       return;
