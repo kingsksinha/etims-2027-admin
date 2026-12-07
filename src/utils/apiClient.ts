@@ -229,6 +229,47 @@ export async function patchSubmissionStatus(
   return res.ok;
 }
 
+export async function patchSubmissionSimilarity(
+  trackingId: string,
+  similarityScore: number,
+  autoAdvance = false
+): Promise<{ ok: boolean; submission?: StoredSubmission }> {
+  const res = await guardedFetch('/api/submissions', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trackingId, similarityScore, autoAdvance }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok && Boolean(data?.success), submission: data?.submission };
+}
+
+export async function bulkImportSimilarityScores(
+  entries: Array<{ trackingId: string; similarityScore: number }>,
+  autoAdvance: boolean
+): Promise<{
+  ok: boolean;
+  updatedCount: number;
+  advancedCount: number;
+  submissions?: StoredSubmission[];
+  message?: string;
+}> {
+  const res = await guardedFetch('/api/submissions', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'bulk_similarity', entries, autoAdvance }),
+  });
+  const data = await res.json().catch(() => ({}));
+  return {
+    ok: res.ok && Boolean(data?.success),
+    updatedCount: Number(data?.updatedCount || 0),
+    advancedCount: Number(data?.advancedCount || 0),
+    submissions: Array.isArray(data?.submissions) ? data.submissions : undefined,
+    message: data?.message,
+  };
+}
+
 export async function deleteDelegateRecord(delegateId: string): Promise<boolean> {
   const res = await guardedFetch('/api/delegates', {
     method: 'DELETE',

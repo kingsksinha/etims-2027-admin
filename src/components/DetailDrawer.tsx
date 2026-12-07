@@ -22,6 +22,7 @@ interface DetailDrawerProps {
   type: 'submission' | 'delegate' | null;
   onClose: () => void;
   onSetStatus: (trackingId: string, next: ReviewStatus) => void;
+  onSaveSimilarity?: (trackingId: string, score: number, autoAdvance: boolean) => Promise<void>;
   onToggleUtr: (del: StoredDelegate, current: boolean) => void;
   onDelete: (type: 'submission' | 'delegate', id: string, label: string) => void;
 }
@@ -38,11 +39,22 @@ export default function DetailDrawer({
   type,
   onClose,
   onSetStatus,
+  onSaveSimilarity,
   onToggleUtr,
   onDelete,
 }: DetailDrawerProps) {
   const { addToast } = useToast();
   const [sendingEmail, setSendingEmail] = useState(false);
+  const [simInput, setSimInput] = useState('');
+  const [savingSim, setSavingSim] = useState(false);
+
+  const subRecord = type === 'submission' ? (record as StoredSubmission | null) : null;
+  const subRecordId = subRecord?.trackingId ?? null;
+  const subRecordScore = subRecord?.similarityScore;
+
+  useEffect(() => {
+    setSimInput(typeof subRecordScore === 'number' ? String(subRecordScore) : '');
+  }, [subRecordId, subRecordScore]);
 
   useEffect(() => {
     if (!record) return;
@@ -352,6 +364,59 @@ export default function DetailDrawer({
         <div className="border-t border-[#E7E0D6] bg-[#FAF8F5] px-6 py-4 space-y-3">
           {sub && (
             <>
+              {onSaveSimilarity && (
+                <div className="rounded-xl border border-[#E7E0D6] bg-white px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
+                      Similarity %
+                    </span>
+                    {typeof sub.similarityScore === 'number' && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-mono font-bold border ${
+                          sub.similarityScore <= 15
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-red-50 text-red-700 border-red-200'
+                        }`}
+                      >
+                        {sub.similarityScore}% {sub.similarityScore <= 15 ? 'Pass' : 'High'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step={0.1}
+                      value={simInput}
+                      onChange={(e) => setSimInput(e.target.value)}
+                      placeholder="e.g. 9.5"
+                      aria-label="Similarity percentage"
+                      className="w-20 rounded-lg border border-[#E7E0D6] bg-[#FAF8F5] px-2 py-1 font-mono text-xs font-bold text-[#1C1917] focus:border-[#7B1123] focus:bg-white focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={savingSim || simInput.trim() === ''}
+                      onClick={async () => {
+                        const num = Number(simInput);
+                        if (!Number.isFinite(num) || num < 0 || num > 100) {
+                          addToast('Enter a valid similarity % between 0 and 100', 'error');
+                          return;
+                        }
+                        setSavingSim(true);
+                        try {
+                          await onSaveSimilarity(sub.trackingId, num, num <= 15);
+                        } finally {
+                          setSavingSim(false);
+                        }
+                      }}
+                      className="rounded-lg bg-[#7B1123] hover:bg-[#5C1324] px-2.5 py-1 text-[11px] font-bold text-white cursor-pointer disabled:opacity-50"
+                    >
+                      {savingSim ? 'Saving...' : 'Save %'}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="space-y-1.5">
                 <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
                   Set Review Stage (Syncs Live to Public Tracker)

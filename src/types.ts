@@ -15,6 +15,8 @@ export interface StoredSubmission {
   hasFile?: boolean;
   submittedAt: string;
   reviewStatus?: ReviewStatus;
+  similarityScore?: number;
+  plagiarismCheckedAt?: string;
 }
 
 export interface StoredDelegate {

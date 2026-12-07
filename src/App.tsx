@@ -24,8 +24,10 @@ import { guardedFetch, getSessionUsageStats, onServiceUnavailable, type SessionU
 import { detectDuplicateUtrs, normalizeUtr } from './utils/utrDedup';
 import { RESEARCH_TRACKS } from './utils/constants';
 import { exportDelegatesExcel, exportManuscriptsExcel, parseFeeNumeric } from './utils/etimsWorkbooks';
+import { buildZipBlob } from './utils/zipBuilder';
 import {
   appendAuditLog,
+  bulkImportSimilarityScores,
   checkSession,
   deleteDelegateRecord,
   deleteSubmissionRecord,
@@ -35,6 +37,7 @@ import {
   fetchEmailLogs,
   logoutAdmin,
   patchDelegateRecord,
+  patchSubmissionSimilarity,
   patchSubmissionStatus,
   sendDelegatePassEmail,
 } from './utils/apiClient';
@@ -313,6 +316,130 @@ export default function App() {
         ? 'Accepted'
         : 'Submitted';
     await handleSetSubmissionStatus(trackingId, next);
+  };
+
+  const handleSaveSimilarity = async (
+    trackingId: string,
+    similarityScore: number,
+    autoAdvance: boolean
+  ) => {
+    const res = await patchSubmissionSimilarity(trackingId, similarityScore, autoAdvance);
+    if (!res.ok) {
+      addToast(`Failed to save similarity % for ${trackingId}`, 'error');
+      return;
+    }
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.trackingId === trackingId
+          ? {
+              ...s,
+              similarityScore: res.submission?.similarityScore ?? similarityScore,
+              plagiarismCheckedAt: res.submission?.plagiarismCheckedAt,
+              ...(res.submission?.reviewStatus ? { reviewStatus: res.submission.reviewStatus } : {}),
+            }
+          : s
+      )
+    );
+    addToast(
+      similarityScore <= 15
+        ? `${trackingId}: ${similarityScore}% (Passed ≤15%)`
+        : `${trackingId}: ${similarityScore}% (High Match >15%)`,
+      similarityScore <= 15 ? 'success' : 'error'
+    );
+    logAudit(
+      `Similarity recorded (${similarityScore}%)`,
+      trackingId,
+      similarityScore <= 15 ? 'Passed (≤15%)' : 'High match (>15%)'
+    );
+  };
+
+  const handleBulkImportSimilarity = async (
+    entries: Array<{ trackingId: string; similarityScore: number }>,
+    autoAdvance: boolean
+  ) => {
+    const res = await bulkImportSimilarityScores(entries, autoAdvance);
+    if (!res.ok) {
+      addToast(res.message || 'Failed to import similarity scores', 'error');
+      return;
+    }
+    if (res.submissions) {
+      setSubmissions(res.submissions);
+    } else {
+      await loadAllData();
+    }
+    addToast(
+      `Updated ${res.updatedCount} manuscript score(s)${
+        res.advancedCount > 0 ? ` • ${res.advancedCount} advanced to Under Review` : ''
+      }`,
+      'success'
+    );
+    logAudit(
+      `Imported similarity scores (${res.updatedCount} papers)`,
+      'BATCH_SIMILARITY',
+      res.advancedCount > 0 ? `${res.advancedCount} auto-advanced to Under Review` : 'Scores recorded'
+    );
+  };
+
+  const handleDownloadBatchZip = async () => {
+    const chosen = submissions.filter((s) => selectedIds.has(s.trackingId));
+    if (chosen.length === 0) return;
+
+    setBulkProcessing(true);
+    try {
+      const zipEntries: Array<{ name: string; data: Uint8Array }> = [];
+      let missingCount = 0;
+
+      for (let i = 0; i < chosen.length; i += 3) {
+        const chunk = chosen.slice(i, i + 3);
+        const results = await Promise.allSettled(
+          chunk.map(async (sub) => {
+            const res = await guardedFetch(
+              `/api/file?trackingId=${encodeURIComponent(sub.trackingId)}&download=1`,
+              { credentials: 'include' }
+            );
+            if (!res.ok) return null;
+            const buf = new Uint8Array(await res.arrayBuffer());
+            const rawName = sub.fileName || '';
+            const extMatch = rawName.match(/\.[a-z0-9]{2,5}$/i);
+            const ext = extMatch ? extMatch[0].toLowerCase() : '.pdf';
+            return { name: `${sub.trackingId}${ext}`, data: buf };
+          })
+        );
+        for (const r of results) {
+          if (r.status === 'fulfilled' && r.value) zipEntries.push(r.value);
+          else missingCount += 1;
+        }
+      }
+
+      if (zipEntries.length === 0) {
+        addToast('No attached manuscript files found for the selected rows.', 'error');
+        return;
+      }
+
+      const blob = buildZipBlob(zipEntries);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ETIMS2027_Manuscripts_Batch_${new Date().toISOString().slice(0, 10)}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      addToast(
+        `Downloaded ZIP with ${zipEntries.length} file(s)${
+          missingCount > 0 ? ` (${missingCount} without stored file)` : ''
+        }`,
+        'success'
+      );
+      logAudit(
+        `Downloaded Batch ZIP (${zipEntries.length} manuscripts)`,
+        zipEntries.map((e) => e.name).join(', '),
+        'For plagiarism screening'
+      );
+    } finally {
+      setBulkProcessing(false);
+    }
   };
 
   const handleCheckIn = async (delegateId: string, day: 'day1' | 'day2', value: boolean) => {
@@ -772,6 +899,7 @@ export default function App() {
               onToggleSelectAll={handleToggleSelectAll}
               onClearSelection={clearSelection}
               onCycleStatus={handleCycleStatus}
+              onImportSimilarity={handleBulkImportSimilarity}
               onSelectRow={(sub) => setDetailTarget({ type: 'submission', id: sub.trackingId })}
               onDeleteRow={(sub) =>
                 setDeleteConfirm({
@@ -936,6 +1064,14 @@ export default function App() {
                   >
                     {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Accept Selected'}
                   </button>
+                  <button
+                    type="button"
+                    disabled={bulkProcessing}
+                    onClick={handleDownloadBatchZip}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Download Batch ZIP'}
+                  </button>
                 </>
               )}
               {activeView === 'delegates' && (
@@ -1089,6 +1225,7 @@ export default function App() {
         type={detailTarget?.type || null}
         onClose={() => setDetailTarget(null)}
         onSetStatus={handleSetSubmissionStatus}
+        onSaveSimilarity={handleSaveSimilarity}
         onToggleUtr={handleToggleUtr}
         onDelete={(type, id, label) => setDeleteConfirm({ type, ids: [id], label })}
       />
