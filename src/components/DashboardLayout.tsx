@@ -13,7 +13,6 @@ import {
   FileSpreadsheet,
   ExternalLink,
   LogOut,
-  ShieldCheck,
   UserCog,
 } from 'lucide-react';
 import type { SessionUsageStats } from '../utils/apiGuard';
@@ -174,16 +173,22 @@ export default function DashboardLayout({
   const sidebarContent = (
     <div className="flex h-full flex-col bg-white text-[#1C1917] select-none">
       {/* Crest & Role Header */}
-      <div className="flex items-center justify-between gap-2 border-b border-[#E7E0D6] px-4 py-4 bg-[#FAF8F5]/60">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#7B1123] text-[#F3D993] shadow-xs">
-            <ShieldCheck className="h-5 w-5" />
+      <div className="flex items-center justify-between gap-2.5 border-b border-[#E7E0D6] px-4 py-4 bg-gradient-to-b from-[#FAF8F5] to-white">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-[#BF982E]/55 p-1 shadow-xs">
+            <img
+              src="/assets/etims-logo.png"
+              alt="ETIMS 2027 Logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div className="min-w-0">
-            <span className="font-heading text-sm font-black tracking-tight text-[#1C1917] block leading-tight">
-              ETIMS 2027
-            </span>
-            <span className="inline-flex items-center rounded-md bg-[#7B1123]/10 border border-[#7B1123]/20 px-1.5 py-0.5 text-[10px] font-mono font-bold text-[#7B1123] mt-0.5">
+            <div className="flex items-center gap-1.5">
+              <span className="font-heading text-[15px] font-black tracking-tight text-[#1C1917] leading-none">
+                ETIMS 2027
+              </span>
+            </div>
+            <span className="inline-flex items-center rounded-full bg-[#7B1123]/8 border border-[#7B1123]/20 px-2 py-0.5 text-[9.5px] font-mono font-bold uppercase tracking-wide text-[#7B1123] mt-1">
               {isSuperAdmin ? 'Super Admin' : isReviewer ? 'TPC Reviewer' : 'Faculty Access'}
             </span>
           </div>

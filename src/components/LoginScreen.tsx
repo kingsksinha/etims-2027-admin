@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Lock, Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, Loader2 } from 'lucide-react';
 import { loginAdmin } from '../utils/apiClient';
 import type { AdminUser } from '../types';
 
@@ -48,8 +48,12 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
               className="h-10 w-10 rounded-full border border-[#BF982E]/40 bg-white p-0.5 object-contain"
             />
           </div>
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-[#7B1123]/10 text-[#7B1123] border border-[#7B1123]/25">
-            <Lock className="h-5 w-5" />
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-white border-2 border-[#BF982E]/50 p-1.5 shadow-sm">
+            <img
+              src="/assets/etims-logo.png"
+              alt="ETIMS 2027 Logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <span className="inline-block rounded-full bg-[#7B1123]/10 px-3 py-0.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[#7B1123]">
             ETIMS 2027 &bull; Restricted Admin Portal
