@@ -145,9 +145,8 @@ export async function buildDelegateICardPdfBase64(
   const institution = toWinAnsiSafe(delegate?.institution || 'NSIT Bihta');
   const role = toWinAnsiSafe(delegate?.presentationType || 'Conference Delegate');
   const badge = toWinAnsiSafe(delegate?.badge || delegate?.category || 'Delegate').toUpperCase();
-  const qrPayload = toWinAnsiSafe(
-    `ETIMS 2027 | PASS: ${delegateId} | Name: ${fullName} | Tier: ${badge} (${delegate?.feeAmount || ''}) | Org: ${institution} | Status: VERIFIED | NSIT Bihta (23-24 Jul 2027)`
-  );
+  const publicBase = (process.env.PUBLIC_SITE_URL || 'https://etims--2027.vercel.app').replace(/\/$/, '');
+  const qrPayload = `${publicBase}/verify?id=${encodeURIComponent(delegateId)}`;
 
   // Page top print instruction
   drawCenteredText(

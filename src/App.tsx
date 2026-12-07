@@ -473,6 +473,42 @@ export default function App() {
     executeBulkVerifyUtr();
   };
 
+  const handleBulkEmailPass = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+
+    setBulkProcessing(true);
+    let sent = 0;
+    let failed = 0;
+    try {
+      for (let i = 0; i < ids.length; i += 3) {
+        const chunk = ids.slice(i, i + 3);
+        const results = await Promise.allSettled(chunk.map((id) => sendDelegatePassEmail(id)));
+        for (const res of results) {
+          if (res.status === 'fulfilled' && res.value.ok) sent += 1;
+          else failed += 1;
+        }
+      }
+
+      if (sent > 0 && failed === 0) {
+        addToast(`Emailed ${sent} delegate pass(es) successfully`, 'success');
+        setSelectedIds(new Set());
+      } else if (sent > 0) {
+        addToast(`Emailed ${sent} pass(es); ${failed} failed (check Email Logs)`, 'error');
+      } else {
+        addToast(`Failed to email ${failed} selected pass(es)`, 'error');
+      }
+
+      logAudit(
+        `Bulk Emailed Delegate Passes (${sent}/${ids.length} sent)`,
+        ids.join(', '),
+        failed > 0 ? `${failed} failed` : 'All delivered'
+      );
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
   const handleExportSelectedCsv = () => {
     if (activeView === 'submissions') {
       const chosen = submissions.filter((s) => selectedIds.has(s.trackingId));
@@ -888,14 +924,31 @@ export default function App() {
                 </>
               )}
               {activeView === 'delegates' && (
-                <button
-                  type="button"
-                  disabled={bulkProcessing}
-                  onClick={handleBulkVerifyUtr}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
-                >
-                  {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Verify UTR Selected'}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={bulkProcessing}
+                    onClick={handleBulkVerifyUtr}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {bulkProcessing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Verify UTR Selected'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={bulkProcessing}
+                    onClick={handleBulkEmailPass}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-white/15 hover:bg-white/25 px-3 py-1.5 text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+                  >
+                    {bulkProcessing ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <>
+                        <Mail className="h-3.5 w-3.5" />
+                        <span>Email Pass Selected</span>
+                      </>
+                    )}
+                  </button>
+                </>
               )}
               <button
                 type="button"
