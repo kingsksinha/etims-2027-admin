@@ -277,12 +277,20 @@ export default function DetailDrawer({
                     {delVerified ? (
                       <>
                         <CheckCircle2 className="h-3 w-3" />
-                        <span>UTR Verified</span>
+                        <span>
+                          {del.paymentMode?.toLowerCase().includes('desk')
+                            ? 'Desk Paid & Verified'
+                            : 'UTR Verified'}
+                        </span>
                       </>
                     ) : (
                       <>
                         <Clock className="h-3 w-3" />
-                        <span>Pending Check</span>
+                        <span>
+                          {del.paymentMode?.toLowerCase().includes('desk')
+                            ? 'Desk Payment Pending'
+                            : 'Pending Check'}
+                        </span>
                       </>
                     )}
                   </span>
