@@ -41,11 +41,39 @@ export interface CmsTrackItem {
   topicsText: string;
 }
 
+export type PortalMode = 'open' | 'paused' | 'closed' | 'auto';
+
+export function resolvePortalState(
+  mode: PortalMode | undefined,
+  openAt?: string,
+  closeAt?: string
+): { state: 'open' | 'paused' | 'closed' | 'scheduled'; label: string } {
+  if (mode === 'paused') return { state: 'paused', label: 'Paused' };
+  if (mode === 'closed') return { state: 'closed', label: 'Closed' };
+  if (mode === 'auto') {
+    const todayIst = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+    if (openAt && todayIst < openAt) {
+      return { state: 'scheduled', label: `Opens ${openAt}` };
+    }
+    if (closeAt && todayIst > closeAt) {
+      return { state: 'closed', label: `Closed (${closeAt})` };
+    }
+    return { state: 'open', label: closeAt ? `Open until ${closeAt}` : 'Open (Auto)' };
+  }
+  return { state: 'open', label: 'Open' };
+}
+
 export interface SiteConfigData {
   announcementEnabled: boolean;
   announcementText: string;
   submissionsDemoMode: boolean;
   registrationDemoMode: boolean;
+  registrationMode?: PortalMode;
+  registrationOpenAt?: string;
+  registrationCloseAt?: string;
+  submissionMode?: PortalMode;
+  submissionOpenAt?: string;
+  submissionCloseAt?: string;
   tagline: string;
   dateDisplay: string;
   modeVenueText: string;
@@ -83,9 +111,15 @@ export interface SiteConfigData {
 export const DEFAULT_SITE_CONFIG: SiteConfigData = {
   announcementEnabled: false,
   announcementText:
-    'Call for Papers opens in January 2027. Portal submissions and delegate registrations are currently in Preview / Demo mode.',
-  submissionsDemoMode: true,
-  registrationDemoMode: true,
+    'Call for Papers and Delegate Registrations are open for ETIMS 2027 (23–24 July 2027 at NSIT Bihta, Patna).',
+  submissionsDemoMode: false,
+  registrationDemoMode: false,
+  registrationMode: 'open',
+  registrationOpenAt: '2026-12-01',
+  registrationCloseAt: '2027-07-10',
+  submissionMode: 'open',
+  submissionOpenAt: '2026-12-01',
+  submissionCloseAt: '2027-03-30',
   tagline: '1st National Conference on Emerging Technologies, Innovation and Multidisciplinary Studies',
   dateDisplay: '23–24 July 2027',
   modeVenueText: 'Physical Mode · NSIT Campus, Bihta',
@@ -419,7 +453,7 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
       {/* Horizontal Section Pills */}
       <div className="flex flex-wrap items-center gap-2">
         {[
-          { id: 'banner' as const, label: 'Banner & Demo', icon: Megaphone },
+          { id: 'banner' as const, label: 'Banner & Controls', icon: Megaphone },
           { id: 'hero' as const, label: 'Hero & Contact', icon: Sparkles },
           { id: 'dates' as const, label: 'Important Dates', icon: Calendar },
           { id: 'fees' as const, label: 'Fees & UPI', icon: CreditCard },
@@ -455,50 +489,141 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
         </div>
       )}
 
-      {/* 1. Announcement Banner & Demo Toggles */}
+      {/* 1. Announcement Banner & Portal Lifecycle Controls */}
       {activeSection === 'banner' && (
-        <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
-              <Megaphone className="h-4 w-4 text-[#7B1123]" />
-              <span>Site-Wide Announcement Banner</span>
-            </h4>
-            <label className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#1C1917] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={config.announcementEnabled}
-                onChange={(e) => setConfig((c) => ({ ...c, announcementEnabled: e.target.checked }))}
-                className="h-4 w-4 accent-[#7B1123] rounded cursor-pointer"
-              />
-              <span>Visible</span>
-            </label>
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="inline-flex items-center gap-2 font-heading text-sm font-bold text-[#1C1917]">
+                <Megaphone className="h-4 w-4 text-[#7B1123]" />
+                <span>Site-Wide Announcement Banner</span>
+              </h4>
+              <label className="inline-flex items-center gap-2 text-xs font-mono font-bold text-[#1C1917] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={config.announcementEnabled}
+                  onChange={(e) => setConfig((c) => ({ ...c, announcementEnabled: e.target.checked }))}
+                  className="h-4 w-4 accent-[#7B1123] rounded cursor-pointer"
+                />
+                <span>Visible</span>
+              </label>
+            </div>
+            <textarea
+              rows={2}
+              value={config.announcementText}
+              onChange={(e) => setConfig((c) => ({ ...c, announcementText: e.target.value }))}
+              placeholder="Top banner announcement shown across all public pages..."
+              className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3.5 py-2.5 text-xs text-[#1C1917] focus:border-[#7B1123] focus:outline-none"
+            />
           </div>
-          <textarea
-            rows={2}
-            value={config.announcementText}
-            onChange={(e) => setConfig((c) => ({ ...c, announcementText: e.target.value }))}
-            placeholder="Top banner announcement shown across all public pages..."
-            className="w-full rounded-xl border border-[#E7E0D6] bg-white px-3.5 py-2.5 text-xs text-[#1C1917] focus:border-[#7B1123] focus:outline-none"
-          />
-          <div className="flex flex-wrap gap-4 pt-1 border-t border-[#E7E0D6]">
-            <label className="inline-flex items-center gap-2 text-xs text-[#44403C] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={config.submissionsDemoMode}
-                onChange={(e) => setConfig((c) => ({ ...c, submissionsDemoMode: e.target.checked }))}
-                className="h-4 w-4 accent-[#7B1123] rounded cursor-pointer"
-              />
-              <span>Paper Submission Demo Notice</span>
-            </label>
-            <label className="inline-flex items-center gap-2 text-xs text-[#44403C] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={config.registrationDemoMode}
-                onChange={(e) => setConfig((c) => ({ ...c, registrationDemoMode: e.target.checked }))}
-                className="h-4 w-4 accent-[#7B1123] rounded cursor-pointer"
-              />
-              <span>Delegate Registration Demo Notice</span>
-            </label>
+
+          <div className="grid gap-4 md:grid-cols-2">
+            {(
+              [
+                {
+                  title: 'Delegate Registrations',
+                  modeKey: 'registrationMode' as const,
+                  openKey: 'registrationOpenAt' as const,
+                  closeKey: 'registrationCloseAt' as const,
+                },
+                {
+                  title: 'Manuscript Submissions (CFP)',
+                  modeKey: 'submissionMode' as const,
+                  openKey: 'submissionOpenAt' as const,
+                  closeKey: 'submissionCloseAt' as const,
+                },
+              ] as const
+            ).map((panel) => {
+              const mode: PortalMode = config[panel.modeKey] || 'open';
+              const openAt = config[panel.openKey] || '';
+              const closeAt = config[panel.closeKey] || '';
+              const resolved = resolvePortalState(mode, openAt, closeAt);
+              const badgeCls =
+                resolved.state === 'open'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : resolved.state === 'paused'
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : resolved.state === 'scheduled'
+                  ? 'bg-sky-50 text-sky-700 border-sky-200'
+                  : 'bg-red-50 text-red-700 border-red-200';
+
+              return (
+                <div
+                  key={panel.modeKey}
+                  className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="font-heading text-sm font-bold text-[#1C1917]">{panel.title}</h4>
+                    <span className={`rounded-full px-2.5 py-0.5 text-[10px] font-mono font-bold border ${badgeCls}`}>
+                      {resolved.label}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(
+                      [
+                        { id: 'open' as const, label: 'Start / Open', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                        { id: 'paused' as const, label: 'Pause', activeCls: 'bg-amber-600 text-white border-amber-600' },
+                        { id: 'closed' as const, label: 'End / Close', activeCls: 'bg-red-600 text-white border-red-600' },
+                        { id: 'auto' as const, label: 'Auto by Date', activeCls: 'bg-[#7B1123] text-white border-[#7B1123]' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          setConfig((c) => ({
+                            ...c,
+                            [panel.modeKey]: opt.id,
+                            submissionsDemoMode: false,
+                            registrationDemoMode: false,
+                          }))
+                        }
+                        className={`rounded-xl px-2 py-2 text-[11px] font-bold border transition-all cursor-pointer ${
+                          mode === opt.id
+                            ? opt.activeCls
+                            : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#7B1123]/40'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 pt-1">
+                    <div>
+                      <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+                        Auto-Open Date
+                      </label>
+                      <input
+                        type="date"
+                        value={openAt}
+                        onChange={(e) =>
+                          setConfig((c) => ({ ...c, [panel.openKey]: e.target.value, [panel.modeKey]: 'auto' }))
+                        }
+                        className="w-full rounded-xl border border-[#E7E0D6] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1C1917] focus:border-[#7B1123] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-mono font-bold uppercase text-[#57534E] mb-1">
+                        Auto-Close Date
+                      </label>
+                      <input
+                        type="date"
+                        value={closeAt}
+                        onChange={(e) =>
+                          setConfig((c) => ({ ...c, [panel.closeKey]: e.target.value, [panel.modeKey]: 'auto' }))
+                        }
+                        className="w-full rounded-xl border border-[#E7E0D6] bg-white px-2.5 py-1.5 font-mono text-xs text-[#1C1917] focus:border-[#7B1123] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#57534E]">
+                    Click <strong>Publish Live Changes</strong> after adjusting. In <strong>Auto by Date</strong> mode, the portal opens and closes automatically on the selected IST dates.
+                  </p>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

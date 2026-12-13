@@ -12,7 +12,7 @@ import DashboardOverview from './components/DashboardOverview';
 import DelegatesTable from './components/DelegatesTable';
 import ManuscriptsTable from './components/ManuscriptsTable';
 import CheckInScanner from './components/CheckInScanner';
-import SiteCmsEditor from './components/SiteCmsEditor';
+import SiteCmsEditor, { resolvePortalState, type SiteConfigData } from './components/SiteCmsEditor';
 import FacultyAccessPanel from './components/FacultyAccessPanel';
 import BroadcastPanel from './components/BroadcastPanel';
 import AuditLogPanel from './components/AuditLogPanel';
@@ -99,6 +99,7 @@ export default function App() {
   const [activeView, setActiveView] = useState<DashboardView>(() => getInitialViewFromUrl());
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [cmsUpdatedAt, setCmsUpdatedAt] = useState<string | null>(null);
+  const [cmsConfig, setCmsConfig] = useState<Partial<SiteConfigData> | null>(null);
 
   const [delegates, setDelegates] = useState<StoredDelegate[]>([]);
   const [submissions, setSubmissions] = useState<StoredSubmission[]>([]);
@@ -179,6 +180,7 @@ export default function App() {
         setEmailCounts(emailRes.counts);
       }
       setCmsUpdatedAt(cmsRes?.config?.updatedAt || null);
+      setCmsConfig(cmsRes?.config || null);
       setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
       setUsageStats(getSessionUsageStats());
       return {
@@ -881,21 +883,37 @@ export default function App() {
         )}
 
         {/* Active View Content */}
-        {activeView === 'overview' && (
-          <DashboardOverview
-            isReviewer={isReviewer}
-            allowedViews={allowedViews}
-            delegates={delegates}
-            submissions={submissions}
-            auditEntries={auditEntries}
-            pendingUtrCount={pendingUtrCount}
-            totalRevenue={totalRevenue}
-            duplicateUtrCount={duplicateUtrMap.size}
-            trackBreakdown={trackBreakdown}
-            cmsUpdatedAt={cmsUpdatedAt}
-            onNavigate={(view, filter) => handleViewChange(view, filter)}
-          />
-        )}
+        {activeView === 'overview' && (() => {
+          const regStatus = resolvePortalState(
+            cmsConfig?.registrationMode,
+            cmsConfig?.registrationOpenAt,
+            cmsConfig?.registrationCloseAt
+          );
+          const subStatus = resolvePortalState(
+            cmsConfig?.submissionMode,
+            cmsConfig?.submissionOpenAt,
+            cmsConfig?.submissionCloseAt
+          );
+          return (
+            <DashboardOverview
+              isReviewer={isReviewer}
+              allowedViews={allowedViews}
+              delegates={delegates}
+              submissions={submissions}
+              auditEntries={auditEntries}
+              pendingUtrCount={pendingUtrCount}
+              totalRevenue={totalRevenue}
+              duplicateUtrCount={duplicateUtrMap.size}
+              trackBreakdown={trackBreakdown}
+              cmsUpdatedAt={cmsUpdatedAt}
+              registrationStatusLabel={regStatus.label}
+              registrationState={regStatus.state}
+              submissionStatusLabel={subStatus.label}
+              submissionState={subStatus.state}
+              onNavigate={(view, filter) => handleViewChange(view, filter)}
+            />
+          );
+        })()}
 
         {activeView === 'delegates' && allowedViews.includes('delegates') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
@@ -955,7 +973,10 @@ export default function App() {
                 void fetchAuditLog().then(setAuditEntries);
                 void guardedFetch('/api/site-config')
                   .then((r) => (r.ok ? r.json() : null))
-                  .then((d) => setCmsUpdatedAt(d?.config?.updatedAt || null))
+                  .then((d) => {
+                    setCmsUpdatedAt(d?.config?.updatedAt || null);
+                    setCmsConfig(d?.config || null);
+                  })
                   .catch(() => {});
               }}
             />

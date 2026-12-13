@@ -63,6 +63,10 @@ interface DashboardOverviewProps {
   duplicateUtrCount: number;
   trackBreakdown: TrackStat[];
   cmsUpdatedAt: string | null;
+  registrationStatusLabel?: string;
+  registrationState?: 'open' | 'paused' | 'closed' | 'scheduled';
+  submissionStatusLabel?: string;
+  submissionState?: 'open' | 'paused' | 'closed' | 'scheduled';
   onNavigate: (view: DashboardView, filter?: string) => void;
 }
 
@@ -77,6 +81,10 @@ export default function DashboardOverview({
   duplicateUtrCount,
   trackBreakdown,
   cmsUpdatedAt,
+  registrationStatusLabel = 'Open',
+  registrationState = 'open',
+  submissionStatusLabel = 'Open',
+  submissionState = 'open',
   onNavigate,
 }: DashboardOverviewProps) {
   const emailVerifiedCount = delegates.filter((d) => d.emailVerified).length;
@@ -404,8 +412,31 @@ export default function DashboardOverview({
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   <span>Portal Live</span>
                 </span>
-                <span className="inline-flex items-center rounded-full bg-[#FAF8F5] border border-[#E7E0D6] px-2.5 py-0.5 text-[10px] font-mono font-bold text-[#7B1123]">
-                  Registrations: Open
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-bold ${
+                    registrationState === 'open'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : registrationState === 'paused'
+                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                        : registrationState === 'scheduled'
+                          ? 'bg-sky-50 border-sky-200 text-sky-700'
+                          : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  Registrations: {registrationStatusLabel}
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-mono font-bold ${
+                    submissionState === 'open'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      : submissionState === 'paused'
+                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                        : submissionState === 'scheduled'
+                          ? 'bg-sky-50 border-sky-200 text-sky-700'
+                          : 'bg-red-50 border-red-200 text-red-700'
+                  }`}
+                >
+                  CFP: {submissionStatusLabel}
                 </span>
               </div>
 
