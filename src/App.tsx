@@ -5,6 +5,7 @@ import {
   X,
   Loader2,
   AlertTriangle,
+  Printer,
 } from 'lucide-react';
 import LoginScreen from './components/LoginScreen';
 import DashboardLayout, { type DashboardView } from './components/DashboardLayout';
@@ -20,6 +21,7 @@ import EmailDeliveryPanel from './components/EmailDeliveryPanel';
 import DetailDrawer from './components/DetailDrawer';
 import SessionTimeoutGuard from './components/SessionTimeoutGuard';
 import { useToast } from './context/ToastContext';
+import { printDelegateIdCard } from './utils/printPass';
 import { guardedFetch, getSessionUsageStats, onServiceUnavailable, type SessionUsageStats } from './utils/apiGuard';
 import { detectDuplicateUtrs, normalizeUtr } from './utils/utrDedup';
 import { RESEARCH_TRACKS } from './utils/constants';
@@ -844,43 +846,69 @@ export default function App() {
         onLogout={handleLogout}
       >
         {/* UTR Verification Notification Toast */}
-        {verifiedBanner && (
-          <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
-                <BellRing className="h-4 w-4" />
+        {verifiedBanner && (() => {
+          const isDeskBanner = Boolean(verifiedBanner.paymentMode?.toLowerCase().includes('desk'));
+          return (
+            <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                  <BellRing className="h-4 w-4" />
+                </div>
+                <div className="text-xs">
+                  <p className="font-bold text-emerald-950">
+                    {isDeskBanner ? 'Cash / Desk Payment Verified' : 'UTR Verified'} for{' '}
+                    {verifiedBanner.fullName} ({verifiedBanner.delegateId})
+                  </p>
+                  <p className="text-emerald-800">Saved to cloud database. Send confirmation email below.</p>
+                </div>
               </div>
-              <div className="text-xs">
-                <p className="font-bold text-emerald-950">
-                  UTR Verified for {verifiedBanner.fullName} ({verifiedBanner.delegateId})
-                </p>
-                <p className="text-emerald-800">Saved to cloud database. Send confirmation email below.</p>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {isDeskBanner && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      printDelegateIdCard({
+                        delegateId: verifiedBanner.delegateId,
+                        fullName: verifiedBanner.fullName,
+                        institution: verifiedBanner.institution,
+                        category: verifiedBanner.category,
+                        badge: verifiedBanner.badge,
+                        presentationType: verifiedBanner.presentationType,
+                        paymentMode: verifiedBanner.paymentMode,
+                        utrVerified: true,
+                        photoDataUrl: verifiedBanner.photoDataUrl,
+                      })
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123]/40 bg-white hover:bg-[#FAF8F5] px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Print I-Card</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const res = await sendDelegatePassEmail(verifiedBanner.delegateId);
+                    addToast(res.message, res.ok ? 'success' : 'error');
+                    if (res.ok && !isDeskBanner) setVerifiedBanner(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  <Mail className="h-3.5 w-3.5" />
+                  <span>Resend Verified Pass</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerifiedBanner(null)}
+                  className="rounded-lg p-1.5 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                  aria-label="Dismiss"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await sendDelegatePassEmail(verifiedBanner.delegateId);
-                  addToast(res.message, res.ok ? 'success' : 'error');
-                  if (res.ok) setVerifiedBanner(null);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-3.5 py-2 text-xs font-bold text-white cursor-pointer"
-              >
-                <Mail className="h-3.5 w-3.5" />
-                <span>Resend Verified Pass</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setVerifiedBanner(null)}
-                className="rounded-lg p-1.5 text-emerald-800 hover:bg-emerald-100 cursor-pointer"
-                aria-label="Dismiss"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Active View Content */}
         {activeView === 'overview' && (() => {

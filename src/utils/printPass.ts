@@ -178,22 +178,29 @@ export function printDelegatePass(record: {
   utrVerified?: boolean;
   registeredAt: string;
 }): void {
+  const isDesk = Boolean(record.paymentMode?.toLowerCase().includes('desk'));
   const html = renderPassDocument({
     title: 'Official Delegate Conference Pass',
     badge: record.badge,
     refLabel: 'Delegate Pass ID',
     refId: record.delegateId,
     qrPayload: `https://etims--2027.vercel.app/verify?id=${encodeURIComponent(record.delegateId)}`,
-    status: record.utrVerified ? 'UTR VERIFIED • CONFIRMED DELEGATE PASS' : 'PROVISIONAL SEAT CONFIRMED',
+    status: record.utrVerified
+      ? isDesk
+        ? 'CASH / DESK PAID & VERIFIED • CONFIRMED PASS'
+        : 'UTR VERIFIED • CONFIRMED DELEGATE PASS'
+      : isDesk
+      ? 'PROVISIONAL SEAT • CASH / DESK PAYMENT PENDING'
+      : 'PROVISIONAL SEAT CONFIRMED',
     rows: [
       ['Delegate Name', record.fullName],
       ['Institution / Org', record.institution],
       ['Category Tier', `${record.category} (${record.badge})`],
-      ['Early-Bird Tariff', `${record.feeAmount} (INR)`],
+      ['Registration Tariff', `${record.feeAmount} (INR)`],
       ['Participation Role', record.presentationType],
+      ['Payment Mode', isDesk ? 'Cash / Pay at NSIT Registration Desk' : record.paymentMode],
       ['Email', record.email],
       ['Contact Phone', record.phone || 'Not Provided'],
-      ['Payment Verification', record.paymentMode],
       ...(record.utrNumber ? [['UTR / Transaction Ref', record.utrNumber] as [string, string]] : []),
       ['Issued Timestamp', record.registeredAt],
     ],
@@ -201,4 +208,71 @@ export function printDelegatePass(record: {
       'Present this pass (printed or digital) at the NSIT Registration Desk on 23–24 July 2027 to collect your ETIMS 2027 conference kit, badge, and lunch vouchers.',
   });
   openOrDownloadPass(html, `${record.delegateId}_Delegate_Pass.html`);
+}
+
+export function printDelegateIdCard(record: {
+  delegateId: string;
+  fullName: string;
+  institution: string;
+  category: string;
+  badge: string;
+  presentationType: string;
+  paymentMode: string;
+  utrVerified?: boolean;
+  photoDataUrl?: string;
+}): void {
+  const isDesk = Boolean(record.paymentMode?.toLowerCase().includes('desk'));
+  const qrSvg = buildVerificationQrSvg(
+    `https://etims--2027.vercel.app/verify?id=${encodeURIComponent(record.delegateId)}`
+  );
+  const photoHtml = record.photoDataUrl
+    ? `<img src="${escapeHtml(record.photoDataUrl)}" alt="Delegate Photo" style="width:84px;height:84px;border-radius:14px;object-fit:cover;border:2px solid #BF982E;" />`
+    : `<div style="width:84px;height:84px;border-radius:14px;background:#FAF8F5;border:2px solid #BF982E;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:28px;font-weight:800;color:#7B1123;">${escapeHtml(record.fullName.charAt(0).toUpperCase() || 'D')}</div>`;
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Delegate I-Card — ${escapeHtml(record.delegateId)}</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Segoe UI", Inter, sans-serif; background: #FAF8F5; color: #1C1917; padding: 28px; display: flex; justify-content: center; }
+    .icard { width: 340px; background: #fff; border: 2px solid #BF982E; border-radius: 20px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,0.1); }
+    .hdr { background: linear-gradient(135deg, #5C1324, #7B1123); color: #fff; padding: 16px 18px; text-align: center; border-bottom: 3px solid #BF982E; }
+    .hdr small { display: block; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #F3D993; font-weight: 700; }
+    .hdr h1 { font-family: Georgia, serif; font-size: 18px; font-weight: 800; margin-top: 2px; }
+    .hdr p { font-size: 10.5px; opacity: 0.88; margin-top: 2px; }
+    .body { padding: 18px; text-align: center; }
+    .photo-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
+    .name { font-family: Georgia, serif; font-size: 18px; font-weight: 800; color: #1C1917; }
+    .inst { font-size: 12px; color: #57534E; margin-top: 3px; }
+    .badge { display: inline-block; margin-top: 10px; background: #7B1123; color: #F3D993; padding: 4px 12px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
+    .pay-pill { display: inline-block; margin-top: 8px; background: ${record.utrVerified ? '#ECFDF5' : '#FFFBEB'}; color: ${record.utrVerified ? '#065F46' : '#92400E'}; border: 1px solid ${record.utrVerified ? '#A7F3D0' : '#FCD34D'}; padding: 3px 10px; border-radius: 999px; font-size: 10px; font-weight: 700; }
+    .qr-box { margin: 14px auto 8px; padding: 10px; background: #FAF8F5; border: 1px solid #E7E0D6; border-radius: 12px; display: inline-block; }
+    .id { font-family: Consolas, monospace; font-size: 14px; font-weight: 900; color: #7B1123; letter-spacing: 0.06em; }
+    .ftr { background: #FAF8F5; border-top: 1px solid #E7E0D6; padding: 10px 14px; font-size: 10px; color: #57534E; text-align: center; }
+    @media print { body { background: #fff; padding: 0; } .icard { box-shadow: none; } }
+  </style>
+</head>
+<body>
+  <div class="icard">
+    <div class="hdr">
+      <small>ETIMS 2027 • 23–24 July 2027</small>
+      <h1>OFFICIAL DELEGATE I-CARD</h1>
+      <p>NSIT Campus, Amhara, Bihta, Patna</p>
+    </div>
+    <div class="body">
+      <div class="photo-wrap">${photoHtml}</div>
+      <div class="name">${escapeHtml(record.fullName)}</div>
+      <div class="inst">${escapeHtml(record.institution)}</div>
+      <div><span class="badge">${escapeHtml(record.badge)}</span></div>
+      <div><span class="pay-pill">${isDesk ? (record.utrVerified ? 'CASH / DESK PAID' : 'CASH PAYMENT PENDING') : 'VERIFIED DELEGATE'}</span></div>
+      <div class="qr-box">${qrSvg}</div>
+      <div class="id">${escapeHtml(record.delegateId)}</div>
+    </div>
+    <div class="ftr">${escapeHtml(record.presentationType)}</div>
+  </div>
+</body>
+</html>`;
+  openOrDownloadPass(html, `${record.delegateId}_ID_Card.html`);
 }

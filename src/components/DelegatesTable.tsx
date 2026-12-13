@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Mail, Printer, Search, ShieldCheck, Trash2 } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { sendDelegatePassEmail } from '../utils/apiClient';
-import { printDelegatePass } from '../utils/printPass';
+import { printDelegatePass, printDelegateIdCard } from '../utils/printPass';
 import { normalizeUtr } from '../utils/utrDedup';
 import TableCheckbox from './TableCheckbox';
 import type { StoredDelegate } from '../types';
@@ -234,6 +234,11 @@ export default function DelegatesTable({
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#1C1917]">
                           <span>{del.utrNumber ? `UTR: ${del.utrNumber}` : del.paymentMode}</span>
+                          {del.paymentMode?.toLowerCase().includes('desk') && (
+                            <span className="inline-flex items-center rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[9px] font-mono font-bold text-amber-800">
+                              Cash Payment
+                            </span>
+                          )}
                           {del.payerName && (
                             <span className="font-sans text-[10px] font-medium text-[#57534E] truncate max-w-[140px]" title={`Payer: ${del.payerName}`}>
                               ({del.payerName})
@@ -353,6 +358,30 @@ export default function DelegatesTable({
                           <Printer className="h-3 w-3" />
                           <span>Print</span>
                         </button>
+                        {del.paymentMode?.toLowerCase().includes('desk') && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              printDelegateIdCard({
+                                delegateId: del.delegateId,
+                                fullName: del.fullName,
+                                institution: del.institution,
+                                category: del.category,
+                                badge: del.badge,
+                                presentationType: del.presentationType,
+                                paymentMode: del.paymentMode,
+                                utrVerified: isVerified,
+                                photoDataUrl: del.photoDataUrl,
+                              });
+                            }}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#BF982E]/50 bg-[#FAF8F5] hover:bg-[#BF982E]/15 px-2.5 py-1 text-[11px] font-bold text-[#7B1123] cursor-pointer"
+                            title="Print Conference I-Card for offline/cash payment"
+                          >
+                            <Printer className="h-3 w-3 text-[#8C6D1F]" />
+                            <span>I-Card</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={(e) => {
