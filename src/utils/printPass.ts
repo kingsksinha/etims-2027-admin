@@ -222,12 +222,22 @@ export function printDelegateIdCard(record: {
   photoDataUrl?: string;
 }): void {
   const isDesk = Boolean(record.paymentMode?.toLowerCase().includes('desk'));
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const logoSrc = `${origin}/assets/etims-logo.png`;
   const qrSvg = buildVerificationQrSvg(
     `https://etims--2027.vercel.app/verify?id=${encodeURIComponent(record.delegateId)}`
   );
   const photoHtml = record.photoDataUrl
-    ? `<img src="${escapeHtml(record.photoDataUrl)}" alt="Delegate Photo" style="width:84px;height:84px;border-radius:14px;object-fit:cover;border:2px solid #BF982E;" />`
-    : `<div style="width:84px;height:84px;border-radius:14px;background:#FAF8F5;border:2px solid #BF982E;display:flex;align-items:center;justify-content:center;font-family:Georgia,serif;font-size:28px;font-weight:800;color:#7B1123;">${escapeHtml(record.fullName.charAt(0).toUpperCase() || 'D')}</div>`;
+    ? `<img src="${escapeHtml(record.photoDataUrl)}" alt="Delegate Photo" class="photo-img" />`
+    : `<div class="photo-fallback">${escapeHtml(record.fullName.charAt(0).toUpperCase() || 'D')}</div>`;
+
+  const statusText = record.utrVerified
+    ? isDesk
+      ? 'CASH / DESK PAID'
+      : 'VERIFIED PASS'
+    : isDesk
+    ? 'CASH PAYMENT PENDING'
+    : 'PROVISIONAL PASS';
 
   const html = `<!DOCTYPE html>
 <html lang="en">
@@ -235,42 +245,343 @@ export function printDelegateIdCard(record: {
   <meta charset="UTF-8" />
   <title>Delegate I-Card — ${escapeHtml(record.delegateId)}</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: "Segoe UI", Inter, sans-serif; background: #FAF8F5; color: #1C1917; padding: 28px; display: flex; justify-content: center; }
-    .icard { width: 340px; background: #fff; border: 2px solid #BF982E; border-radius: 20px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,0.1); }
-    .hdr { background: linear-gradient(135deg, #5C1324, #7B1123); color: #fff; padding: 16px 18px; text-align: center; border-bottom: 3px solid #BF982E; }
-    .hdr small { display: block; font-size: 9.5px; letter-spacing: 0.1em; text-transform: uppercase; color: #F3D993; font-weight: 700; }
-    .hdr h1 { font-family: Georgia, serif; font-size: 18px; font-weight: 800; margin-top: 2px; }
-    .hdr p { font-size: 10.5px; opacity: 0.88; margin-top: 2px; }
-    .body { padding: 18px; text-align: center; }
-    .photo-wrap { display: flex; justify-content: center; margin-bottom: 12px; }
-    .name { font-family: Georgia, serif; font-size: 18px; font-weight: 800; color: #1C1917; }
-    .inst { font-size: 12px; color: #57534E; margin-top: 3px; }
-    .badge { display: inline-block; margin-top: 10px; background: #7B1123; color: #F3D993; padding: 4px 12px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-    .pay-pill { display: inline-block; margin-top: 8px; background: ${record.utrVerified ? '#ECFDF5' : '#FFFBEB'}; color: ${record.utrVerified ? '#065F46' : '#92400E'}; border: 1px solid ${record.utrVerified ? '#A7F3D0' : '#FCD34D'}; padding: 3px 10px; border-radius: 999px; font-size: 10px; font-weight: 700; }
-    .qr-box { margin: 14px auto 8px; padding: 10px; background: #FAF8F5; border: 1px solid #E7E0D6; border-radius: 12px; display: inline-block; }
-    .id { font-family: Consolas, monospace; font-size: 14px; font-weight: 900; color: #7B1123; letter-spacing: 0.06em; }
-    .ftr { background: #FAF8F5; border-top: 1px solid #E7E0D6; padding: 10px 14px; font-size: 10px; color: #57534E; text-align: center; }
-    @media print { body { background: #fff; padding: 0; } .icard { box-shadow: none; } }
+    @page { size: A4 portrait; margin: 12mm; }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
+    body {
+      font-family: "Segoe UI", Inter, sans-serif;
+      background: #FFFFFF;
+      color: #1C1917;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .sheet-hdr {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      color: #5C1324;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+      text-align: center;
+    }
+    .cut-wrap {
+      position: relative;
+      padding: 16px;
+      border: 1.5px dashed #78716C;
+    }
+    .cut-label {
+      position: absolute;
+      top: -9px;
+      left: 12px;
+      background: #FFFFFF;
+      padding: 0 6px;
+      font-family: Consolas, monospace;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #57534E;
+      text-transform: uppercase;
+    }
+    .icard {
+      width: 390px;
+      background: #FAF7F0;
+      border: 2.5px solid #BF982E;
+      border-radius: 22px;
+      overflow: hidden;
+      position: relative;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
+    }
+    .hdr {
+      position: relative;
+      background: linear-gradient(135deg, #5C1324 0%, #7B1123 100%);
+      color: #FFFFFF;
+      padding: 24px 22px 18px;
+      overflow: hidden;
+    }
+    .lanyard-slot {
+      width: 58px;
+      height: 11px;
+      background: #FFFFFF;
+      border: 1.5px solid #BF982E;
+      border-radius: 999px;
+      margin: -10px auto 14px;
+    }
+    .hdr-lines {
+      position: absolute;
+      top: 0;
+      right: 12px;
+      width: 110px;
+      height: 110px;
+      pointer-events: none;
+    }
+    .hdr-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      position: relative;
+      z-index: 1;
+    }
+    .logo-box {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      padding: 4px;
+      border: 1.5px solid #BF982E;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .logo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+    .hdr-meta small {
+      display: block;
+      font-family: Consolas, monospace;
+      font-size: 9.5px;
+      letter-spacing: 0.1em;
+      color: #F3D993;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .hdr-meta h1 {
+      font-family: Georgia, serif;
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      line-height: 1.1;
+      margin-top: 2px;
+    }
+    .hdr-meta p {
+      font-size: 11px;
+      color: rgba(255, 255, 255, 0.9);
+      margin-top: 3px;
+    }
+    .gold-strip {
+      background: linear-gradient(90deg, #D5B159 0%, #E7CA7E 50%, #D5B159 100%);
+      color: #3E0B17;
+      text-align: center;
+      padding: 7px 12px;
+      font-family: Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border-top: 1px solid #BF982E;
+      border-bottom: 1.5px solid #BF982E;
+    }
+    .body {
+      position: relative;
+      padding: 22px 22px 18px;
+      text-align: center;
+    }
+    .bg-arcs {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .content {
+      position: relative;
+      z-index: 1;
+    }
+    .photo-frame {
+      display: inline-block;
+      padding: 3px;
+      background: #FFFFFF;
+      border: 2px solid #BF982E;
+      border-radius: 14px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+    .photo-img {
+      width: 104px;
+      height: 122px;
+      border-radius: 10px;
+      object-fit: cover;
+      display: block;
+    }
+    .photo-fallback {
+      width: 104px;
+      height: 122px;
+      border-radius: 10px;
+      background: #FAF8F5;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-family: Georgia, serif;
+      font-size: 36px;
+      font-weight: 800;
+      color: #7B1123;
+    }
+    .cat-pill {
+      display: inline-block;
+      margin-top: 14px;
+      background: #5C1324;
+      color: #F3D993;
+      border: 1.5px solid #BF982E;
+      padding: 5px 18px;
+      border-radius: 999px;
+      font-family: Consolas, monospace;
+      font-size: 10.5px;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .name {
+      font-family: Georgia, serif;
+      font-size: 24px;
+      font-weight: 800;
+      color: #1C1917;
+      margin-top: 12px;
+      line-height: 1.15;
+    }
+    .inst {
+      font-size: 13px;
+      color: #44403C;
+      margin-top: 4px;
+      font-weight: 500;
+    }
+    .role-pill {
+      display: inline-block;
+      margin-top: 8px;
+      background: #FFFFFF;
+      color: #7B1123;
+      border: 1px solid #BF982E;
+      padding: 4px 14px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .pass-card {
+      margin-top: 18px;
+      background: #FFFFFF;
+      border: 1.5px solid #D5B159;
+      border-radius: 16px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      text-align: left;
+    }
+    .pass-left small {
+      display: block;
+      font-family: Consolas, monospace;
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #78716C;
+      text-transform: uppercase;
+    }
+    .pass-id {
+      font-family: Consolas, monospace;
+      font-size: 17px;
+      font-weight: 900;
+      color: #5C1324;
+      letter-spacing: 0.04em;
+      margin: 4px 0 8px;
+    }
+    .status-pill {
+      display: inline-block;
+      background: ${record.utrVerified ? '#15803D' : '#B45309'};
+      color: #FFFFFF;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-family: Consolas, monospace;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .qr-wrap {
+      padding: 4px;
+      border: 1px solid #E7E0D6;
+      border-radius: 10px;
+      background: #FFFFFF;
+      flex-shrink: 0;
+    }
+    .qr-wrap svg {
+      width: 74px;
+      height: 74px;
+      display: block;
+    }
+    .ftr {
+      background: #5C1324;
+      color: #FFFFFF;
+      text-align: center;
+      padding: 10px 14px;
+      font-size: 10.5px;
+      font-weight: 500;
+      border-top: 1.5px solid #BF982E;
+    }
+    @media print {
+      body { padding: 0; background: #FFFFFF; }
+      .icard { box-shadow: none; }
+    }
   </style>
 </head>
 <body>
-  <div class="icard">
-    <div class="hdr">
-      <small>ETIMS 2027 • 23–24 July 2027</small>
-      <h1>OFFICIAL DELEGATE I-CARD</h1>
-      <p>NSIT Campus, Amhara, Bihta, Patna</p>
+  <div class="sheet-hdr">ETIMS 2027 OFFICIAL DELEGATE CREDENTIAL &nbsp;&bull;&nbsp; PRINT ON A4 AT 100% SCALE</div>
+  <div class="cut-wrap">
+    <span class="cut-label">CUT ALONG DOTTED LINE</span>
+    <div class="icard">
+      <div class="hdr">
+        <div class="lanyard-slot"></div>
+        <svg class="hdr-lines" viewBox="0 0 110 110" fill="none">
+          <line x1="15" y1="0" x2="110" y2="95" stroke="#BF982E" stroke-width="1.2" opacity="0.65" />
+          <line x1="35" y1="0" x2="110" y2="75" stroke="#BF982E" stroke-width="1" opacity="0.45" />
+        </svg>
+        <div class="hdr-row">
+          <div class="logo-box">
+            <img src="${escapeHtml(logoSrc)}" alt="ETIMS 2027" />
+          </div>
+          <div class="hdr-meta">
+            <small>1ST NATIONAL CONFERENCE</small>
+            <h1>ETIMS 2027</h1>
+            <p>NSIT Campus &bull; Bihta, Patna</p>
+          </div>
+        </div>
+      </div>
+      <div class="gold-strip">OFFICIAL DELEGATE I-CARD &nbsp;&bull;&nbsp; 23–24 JULY 2027</div>
+      <div class="body">
+        <svg class="bg-arcs" viewBox="0 0 390 420" preserveAspectRatio="none" fill="none">
+          <path d="M-20 40 C65 130, 65 290, -20 380" stroke="#7B1123" stroke-width="1" opacity="0.35" />
+          <path d="M-35 20 C50 120, 50 300, -35 400" stroke="#BF982E" stroke-width="1.2" opacity="0.45" />
+          <path d="M410 40 C325 130, 325 290, 410 380" stroke="#7B1123" stroke-width="1" opacity="0.35" />
+          <path d="M425 20 C340 120, 340 300, 425 400" stroke="#BF982E" stroke-width="1.2" opacity="0.45" />
+        </svg>
+        <div class="content">
+          <div class="photo-frame">${photoHtml}</div>
+          <div><span class="cat-pill">${escapeHtml(record.badge)}</span></div>
+          <div class="name">${escapeHtml(record.fullName)}</div>
+          <div class="inst">${escapeHtml(record.institution)}</div>
+          <div><span class="role-pill">${escapeHtml(record.presentationType)}</span></div>
+          <div class="pass-card">
+            <div class="pass-left">
+              <small>DELEGATE PASS ID</small>
+              <div class="pass-id">${escapeHtml(record.delegateId)}</div>
+              <span class="status-pill">${statusText}</span>
+            </div>
+            <div class="qr-wrap">${qrSvg}</div>
+          </div>
+        </div>
+      </div>
+      <div class="ftr">Make sure to bring a printed copy of this slip &amp; I-Card to the conference.</div>
     </div>
-    <div class="body">
-      <div class="photo-wrap">${photoHtml}</div>
-      <div class="name">${escapeHtml(record.fullName)}</div>
-      <div class="inst">${escapeHtml(record.institution)}</div>
-      <div><span class="badge">${escapeHtml(record.badge)}</span></div>
-      <div><span class="pay-pill">${isDesk ? (record.utrVerified ? 'CASH / DESK PAID' : 'CASH PAYMENT PENDING') : 'VERIFIED DELEGATE'}</span></div>
-      <div class="qr-box">${qrSvg}</div>
-      <div class="id">${escapeHtml(record.delegateId)}</div>
-    </div>
-    <div class="ftr">${escapeHtml(record.presentationType)}</div>
   </div>
 </body>
 </html>`;
