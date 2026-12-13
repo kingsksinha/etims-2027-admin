@@ -74,6 +74,7 @@ export interface SiteConfigData {
   submissionMode?: PortalMode;
   submissionOpenAt?: string;
   submissionCloseAt?: string;
+  feeTierMode?: 'auto' | 'early' | 'regular';
   tagline: string;
   dateDisplay: string;
   modeVenueText: string;
@@ -120,6 +121,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
   submissionMode: 'open',
   submissionOpenAt: '2026-12-01',
   submissionCloseAt: '2027-03-30',
+  feeTierMode: 'auto',
   tagline: '1st National Conference on Emerging Technologies, Innovation and Multidisciplinary Studies',
   dateDisplay: '23–24 July 2027',
   modeVenueText: 'Physical Mode · NSIT Campus, Bihta',
@@ -624,6 +626,67 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
                 </div>
               );
             })}
+          </div>
+
+          <div className="rounded-2xl border border-[#E7E0D6] bg-[#FAF8F5] p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="font-heading text-sm font-bold text-[#1C1917]">
+                  Registration Fee Tier (Early vs Regular)
+                </h4>
+                <p className="text-[11px] text-[#57534E]">
+                  Auto switches from Early to Regular after <strong>{config.earlyDeadline}</strong>, or override manually.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-mono font-bold border ${
+                    (config.feeTierMode || 'auto') === 'regular'
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  {(config.feeTierMode || 'auto') === 'early'
+                    ? 'Early Fee (Forced)'
+                    : (config.feeTierMode || 'auto') === 'regular'
+                    ? 'Regular Fee (Forced)'
+                    : 'Auto by Early Date'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('fees')}
+                  className="rounded-lg border border-[#E7E0D6] bg-white px-2.5 py-1 text-[11px] font-mono font-bold text-[#7B1123] hover:border-[#7B1123]/40 cursor-pointer"
+                >
+                  Edit Prices &rarr;
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {(
+                [
+                  { id: 'auto' as const, label: 'Auto by Date', activeCls: 'bg-[#7B1123] text-white border-[#7B1123]' },
+                  { id: 'early' as const, label: 'Early Fee', activeCls: 'bg-emerald-600 text-white border-emerald-600' },
+                  { id: 'regular' as const, label: 'Regular / Late Fee', activeCls: 'bg-amber-600 text-white border-amber-600' },
+                ] as const
+              ).map((opt) => {
+                const current = config.feeTierMode || 'auto';
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setConfig((c) => ({ ...c, feeTierMode: opt.id }))}
+                    className={`rounded-xl px-3 py-2 text-xs font-bold border transition-all cursor-pointer ${
+                      current === opt.id
+                        ? opt.activeCls
+                        : 'bg-white text-[#57534E] border-[#E7E0D6] hover:border-[#7B1123]/40'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
