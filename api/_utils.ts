@@ -229,7 +229,10 @@ export async function kvRequest(path: string, init?: { method?: string; body?: s
     },
   });
   if (!res.ok) throw new Error(`KV error ${res.status}`);
-  return res.json();
+  const reply = await res.json();
+  if (path === '/pipeline' && Array.isArray(reply) && reply.every(item => !item.error)) return reply;
+  if (!reply || reply.error || !('result' in reply)) throw new Error('KV command failed');
+  return reply;
 }
 
 export async function getKvValue<T = any>(key: string): Promise<T | null> {
@@ -326,6 +329,41 @@ export async function listKvArray(kvKey: string): Promise<any[]> {
   return Array.isArray(parsed) ? parsed : [];
 }
 
+// The callback can run more than once. Send emails only after this resolves.
+export async function mutateCollection<T>(
+  key: string,
+  change: (rows: any[]) => { next?: any[]; result: T },
+  removeKeys: string[] = []
+): Promise<T> {
+  if (!hasKvConfig()) {
+    if (isProductionEnv()) throw new Error('Storage unavailable');
+    const { next, result } = change(LOCAL_DEV_STORE[key] || []);
+    if (next) LOCAL_DEV_STORE[key] = next;
+    return result;
+  }
+  const script = `
+    if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+    redis.call('SET', KEYS[1], ARGV[2])
+    for i=2,#KEYS do redis.call('DEL', KEYS[i]) end
+    return 1
+  `;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const raw = (await kvRequest('/get/' + encodeURIComponent(key))).result;
+    const rows = raw === null ? [] : JSON.parse(raw);
+    if (!Array.isArray(rows)) throw new Error('Invalid collection');
+    const { next, result } = change(rows);
+    if (!next) return result;
+    const response = await kvRequest('/', {
+      method: 'POST',
+      body: JSON.stringify(['EVAL', script, 1 + removeKeys.length, key, ...removeKeys, raw ?? '', JSON.stringify(next)]),
+    });
+    if (response.result === 1) return result;
+    if (response.result !== 0) throw new Error('Unexpected write response');
+    await new Promise(resolve => setTimeout(resolve, crypto.randomInt(5, 55)));
+  }
+  throw new Error('Concurrent writes. Please retry.');
+}
+
 export async function patchKvItem(
   kvKey: string,
   idField: string,
@@ -344,20 +382,12 @@ export async function patchKvItem(
     }
     return null;
   }
-  const existing = await listKvArray(kvKey);
-  let matched: any = null;
-  const updated = existing.map((item) => {
-    if (item[idField] !== idValue) return item;
-    matched = { ...item, ...patch };
-    return matched;
+  return mutateCollection(kvKey, rows => {
+    const index = rows.findIndex(row => row[idField] === idValue);
+    if (index < 0) return { result: null };
+    rows[index] = { ...rows[index], ...patch };
+    return { next: rows, result: rows[index] };
   });
-  if (matched) {
-    await kvRequest(`/set/${encodeURIComponent(kvKey)}`, {
-      method: 'POST',
-      body: JSON.stringify(updated),
-    });
-  }
-  return matched;
 }
 
 export async function appendKvAuditEntry(
@@ -374,13 +404,10 @@ export async function appendKvAuditEntry(
     }
     return [];
   }
-  const existing = await listKvArray(kvKey);
-  const next = [entry, ...existing].slice(0, maxEntries);
-  await kvRequest(`/set/${encodeURIComponent(kvKey)}`, {
-    method: 'POST',
-    body: JSON.stringify(next),
+  return mutateCollection(kvKey, rows => {
+    const next = [entry, ...rows].slice(0, maxEntries);
+    return { next, result: next };
   });
-  return next;
 }
 
 const LOCAL_OBJECT_STORE = new Map<string, any>();
@@ -421,14 +448,13 @@ export async function deleteKvItem(
     }
     return false;
   }
-  const existing = await listKvArray(kvKey);
-  const next = existing.filter((item) => item[idField] !== idValue);
-  if (next.length === existing.length) return false;
-  await kvRequest(`/set/${encodeURIComponent(kvKey)}`, {
-    method: 'POST',
-    body: JSON.stringify(next),
-  });
-  return true;
+  const attachments = kvKey === KV_DELEGATES_KEY
+    ? ['etims2027:payment_proof:' + idValue, 'etims2027:delegate_photo:' + idValue]
+    : kvKey === KV_SUBMISSIONS_KEY ? ['etims2027:file:' + idValue] : [];
+  return mutateCollection(kvKey, rows => {
+    const next = rows.filter(row => row[idField] !== idValue);
+    return next.length === rows.length ? { result: false } : { next, result: true };
+  }, attachments);
 }
 
 export async function deleteKvKey(kvKey: string): Promise<void> {

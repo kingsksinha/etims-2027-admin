@@ -39,6 +39,11 @@ export interface StoredDelegate {
   photoUnsupported?: boolean;
   submittedIp?: string;
   registeredAt: string;
+  paymentVersion?: number;
+  rejectionReason?: string;
+  verifiedAtIso?: string;
+  registeredAtIso?: string;
+  paymentHistory?: {at:string; by:string; action:string; reason?:string; reference?:string}[];
   utrVerified?: boolean;
   utrVerifiedAt?: string;
   emailVerified?: boolean;

@@ -289,7 +289,7 @@ export default function DetailDrawer({
                         <span>
                           {del.paymentMode?.toLowerCase().includes('desk')
                             ? 'Desk Payment Pending'
-                            : 'Pending Check'}
+                            : del.rejectionReason ? 'Correction requested' : 'Pending Check'}
                         </span>
                       </>
                     )}
@@ -507,13 +507,14 @@ export default function DetailDrawer({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                disabled={Boolean(del.rejectionReason)}
                 onClick={() => onToggleUtr(del, delVerified)}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white cursor-pointer ${
                   delVerified ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'
                 }`}
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{delVerified ? 'Mark Pending' : 'Verify UTR'}</span>
+                <span>{delVerified ? 'Mark Pending' : del.rejectionReason ? 'Awaiting corrected proof' : /desk|cash/i.test(del.paymentMode) ? 'Confirm cash received' : 'Verify UTR'}</span>
               </button>
               <button
                 type="button"

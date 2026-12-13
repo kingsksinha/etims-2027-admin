@@ -1,13 +1,13 @@
 import { sendDelegateReceiptEmail } from './_delegateMail.js';
 import {
   deleteKvItem,
-  deleteKvKey,
   getKvObject,
   getSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
   listKvArray,
   patchKvItem,
+  mutateCollection,
   setAdminCors,
 } from './_utils.js';
 
@@ -34,6 +34,12 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
+  const finance = session.isSuperAdmin || (Array.isArray(session.permissions)
+    ? session.permissions.includes('delegates') : session.role !== 'reviewer');
+  if (!finance && req.method !== 'GET' && !(req.method === 'PATCH' &&
+      req.body?.utrVerified === undefined && !req.body?.rejectReason)) {
+    return res.status(403).json({ success: false, message: 'Finance permission required.' });
+  }
   try {
     if (req.method === 'GET') {
       const delegates = await listKvArray(KV_DELEGATES_KEY);
@@ -47,7 +53,7 @@ export default async function handler(req: any, res: any) {
     }
 
     if (req.method === 'PATCH') {
-      const { delegateId, utrVerified, utrVerifiedAt, checkedInDay1, checkedInDay2, checkedInAt } =
+      const { delegateId, utrVerified, rejectReason, checkedInDay1, checkedInDay2, checkedInAt } =
         req.body || {};
       if (!delegateId || typeof delegateId !== 'string') {
         res.status(400).json({ success: false, message: 'delegateId is required.' });
@@ -55,9 +61,9 @@ export default async function handler(req: any, res: any) {
       }
 
       const patch: Record<string, any> = {};
-      if (typeof utrVerified === 'boolean') {
-        patch.utrVerified = utrVerified;
-        patch.utrVerifiedAt = utrVerifiedAt ? String(utrVerifiedAt) : undefined;
+      const reason = String(rejectReason || '').trim();
+      if (rejectReason !== undefined && (!finance || reason.length < 3 || reason.length > 300 || utrVerified === true)) {
+        return res.status(400).json({ success: false, message: 'Provide a reason of 3 to 300 characters.' });
       }
       if (typeof checkedInDay1 === 'boolean') {
         patch.checkedInDay1 = checkedInDay1;
@@ -69,10 +75,50 @@ export default async function handler(req: any, res: any) {
         patch.checkedInAt = String(checkedInAt);
       }
 
-      const updated = await patchKvItem(KV_DELEGATES_KEY, 'delegateId', delegateId.trim(), patch);
+      const now = new Date();
+      const result = await mutateCollection<any>(KV_DELEGATES_KEY, rows => {
+        const item = rows.find(d => d.delegateId === delegateId.trim());
+        if (!item) return { result: {} };
+        let issued = false;
+        if (reason || typeof utrVerified === 'boolean') {
+          if ((req.body.paymentVersion ?? 0) !== (item.paymentVersion ?? 0) &&
+              !(utrVerified === true && item.utrVerified && !reason)) {
+            return { result: { error: 'Payment changed. Refresh and review the current record.' } };
+          }
+          if (reason && (item.utrVerified || /desk|cash/i.test(item.paymentMode))) {
+            return { result: { error: 'Only unverified electronic payments can be returned.' } };
+          }
+          const reference = String(item.utrNumber || '').trim().toUpperCase();
+          if (utrVerified && !item.utrVerified && /^[A-Z0-9]{12}$/.test(reference) &&
+              rows.some(other => other.delegateId !== item.delegateId && other.utrVerified &&
+                String(other.utrNumber || '').trim().toUpperCase() === reference)) {
+            return {result:{error:'Another verified payment already uses this reference.'}};
+          }
+          if (utrVerified && item.rejectionReason) return { result: { error: 'Awaiting corrected proof.' } };
+          if (reason || Boolean(item.utrVerified) !== utrVerified) {
+            issued = utrVerified === true;
+            item.utrVerified = issued;
+            item.utrVerifiedAt = issued ? now.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : undefined;
+            item.verifiedAtIso = issued ? now.toISOString() : undefined;
+            item.rejectionReason = reason || undefined;
+            item.paymentVersion = (item.paymentVersion || 0) + 1;
+            item.paymentHistory = [...(item.paymentHistory || []), {
+              at: now.toISOString(), by: session.email, reason, reference: item.utrNumber,
+              action: reason ? 'Correction requested' : issued ? (/desk|cash/i.test(item.paymentMode) ? 'Cash collected' : 'Verified') : 'Verification reversed',
+            }];
+          }
+        }
+        Object.assign(item, patch);
+        return { next: rows, result: { updated: item, issued } };
+      });
+      if (result.error) return res.status(409).json({success:false, message:result.error});
+      const updated = result.updated;
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Delegate not found.' });
+      }
       let receiptEmailSent = false;
-      if (updated && utrVerified === true) {
-        const emailRes = await sendDelegateReceiptEmail(updated);
+      if (result.issued || reason) {
+        const emailRes = await sendDelegateReceiptEmail(updated).catch(() => ({ ok: false }));
         receiptEmailSent = emailRes.ok;
       }
       res.status(200).json({
@@ -126,10 +172,20 @@ export default async function handler(req: any, res: any) {
         return;
       }
       const emailRes = await sendDelegateReceiptEmail(target);
+      if (emailRes.ok && target.utrVerified) {
+        await mutateCollection(KV_DELEGATES_KEY, rows => {
+          const current = rows.find(d => d.delegateId === target.delegateId);
+          if (!current || current.registeredAt !== target.registeredAt) return {result:false};
+          current.paymentHistory = [...(current.paymentHistory || []), {
+            at:new Date().toISOString(), by:session.email, action:'Receipt reissued', reference:target.utrNumber
+          }];
+          return {next:rows,result:true};
+        });
+      }
       res.status(emailRes.ok ? 200 : 502).json({
         success: emailRes.ok,
         message: emailRes.ok
-          ? `Official pass & receipt emailed to ${target.email}`
+          ? `Registration documents emailed to ${target.email}`
           : emailRes.error || 'Email delivery failed. Check BREVO_API_KEY / sender configuration.',
       });
       return;
@@ -142,8 +198,6 @@ export default async function handler(req: any, res: any) {
         return;
       }
       const deleted = await deleteKvItem(KV_DELEGATES_KEY, 'delegateId', delegateId);
-      await deleteKvKey(`etims2027:payment_proof:${delegateId}`);
-      await deleteKvKey(`etims2027:delegate_photo:${delegateId}`);
       res.status(200).json({ success: true, cloudSynced: hasKvConfig(), deleted });
       return;
     }

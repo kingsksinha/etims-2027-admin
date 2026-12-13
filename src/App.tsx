@@ -1,3 +1,4 @@
+import FinanceLedger from './components/FinanceLedger';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   BellRing,
@@ -292,8 +293,9 @@ export default function App() {
     }
 
     try {
-      const ok = await patchDelegateRecord(del.delegateId, { utrVerified: next, utrVerifiedAt: verifiedAt });
+      const ok = await patchDelegateRecord(del.delegateId, { paymentVersion: del.paymentVersion, utrVerified: next, utrVerifiedAt: verifiedAt });
       if (!ok) throw new Error('Server rejected UTR update');
+      await loadAllData();
       addToast(
         next ? `UTR verified for ${del.fullName}` : `UTR marked pending for ${del.fullName}`,
         'success'
@@ -586,9 +588,12 @@ export default function App() {
     setBulkProcessing(true);
 
     try {
-      const results = await Promise.allSettled(
-        ids.map((id) => patchDelegateRecord(id, { utrVerified: true, utrVerifiedAt: verifiedAt }))
-      );
+      const results: PromiseSettledResult<boolean>[] = [];
+      for (let start = 0; start < ids.length; start += 4) {
+        results.push(...await Promise.allSettled(
+          ids.slice(start, start + 4).map(id => patchDelegateRecord(id, { paymentVersion: delegates.find(d => d.delegateId === id)?.paymentVersion, utrVerified: true, utrVerifiedAt: verifiedAt }))
+        ));
+      }
       const succeededIds = new Set<string>();
       results.forEach((r, idx) => {
         if (r.status === 'fulfilled' && r.value) succeededIds.add(ids[idx]);
@@ -876,7 +881,7 @@ export default function App() {
                         presentationType: verifiedBanner.presentationType,
                         paymentMode: verifiedBanner.paymentMode,
                         utrVerified: true,
-                        photoDataUrl: verifiedBanner.photoDataUrl,
+                        photoDataUrl: verifiedBanner.photoDataUrl || (verifiedBanner.hasPhoto ? window.location.origin + '/api/file?delegatePhotoId=' + encodeURIComponent(verifiedBanner.delegateId) : undefined),
                       })
                     }
                     className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123]/40 bg-white hover:bg-[#FAF8F5] px-3.5 py-2 text-xs font-bold text-[#7B1123] cursor-pointer"
@@ -945,6 +950,8 @@ export default function App() {
 
         {activeView === 'delegates' && allowedViews.includes('delegates') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
+            <FinanceLedger delegates={delegates} refresh={loadAllData}
+              open={del => setDetailTarget({type:'delegate',id:del.delegateId})} />
             <DelegatesTable
               delegates={delegates}
               duplicateUtrMap={duplicateUtrMap}

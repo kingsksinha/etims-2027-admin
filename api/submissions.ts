@@ -1,11 +1,10 @@
 import { sendPlagiarismResultEmail } from './_plagiarismMail.js';
 import {
   deleteKvItem,
-  deleteKvKey,
   getSession,
   hasKvConfig,
   KV_SUBMISSIONS_KEY,
-  kvRequest,
+  mutateCollection,
   listKvArray,
   patchKvItem,
   setAdminCors,
@@ -120,35 +119,31 @@ export default async function handler(req: any, res: any) {
       }
 
       const checkedAt = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' });
-      const existing = await listKvArray(KV_SUBMISSIONS_KEY);
-      let updatedCount = 0;
-      let advancedCount = 0;
+      const { updatedCount, advancedCount, nextList } = await mutateCollection(KV_SUBMISSIONS_KEY, existing => {
+        let updatedCount = 0;
+        let advancedCount = 0;
 
-      const nextList = existing.map((sub: any) => {
-        const id = String(sub?.trackingId || '').trim().toUpperCase();
-        const score = scoreMap.get(id);
-        if (score === undefined) return sub;
-        updatedCount += 1;
-        const curStatus = sub.reviewStatus || 'Submitted';
-        const shouldAdvance =
-          Boolean(autoAdvance) &&
-          score <= 15 &&
-          (curStatus === 'Submitted' || curStatus === 'Plagiarism Check');
-        if (shouldAdvance) advancedCount += 1;
-        return {
-          ...sub,
-          similarityScore: score,
-          plagiarismCheckedAt: checkedAt,
-          ...(shouldAdvance ? { reviewStatus: 'Under Review' } : {}),
-        };
-      });
-
-      if (updatedCount > 0 && hasKvConfig()) {
-        await kvRequest(`/set/${encodeURIComponent(KV_SUBMISSIONS_KEY)}`, {
-          method: 'POST',
-          body: JSON.stringify(nextList),
+        const nextList = existing.map((sub: any) => {
+          const id = String(sub?.trackingId || '').trim().toUpperCase();
+          const score = scoreMap.get(id);
+          if (score === undefined) return sub;
+          updatedCount += 1;
+          const curStatus = sub.reviewStatus || 'Submitted';
+          const shouldAdvance =
+            Boolean(autoAdvance) &&
+            score <= 15 &&
+            (curStatus === 'Submitted' || curStatus === 'Plagiarism Check');
+          if (shouldAdvance) advancedCount += 1;
+          return {
+            ...sub,
+            similarityScore: score,
+            plagiarismCheckedAt: checkedAt,
+            ...(shouldAdvance ? { reviewStatus: 'Under Review' } : {}),
+          };
         });
-      }
+
+        return { next: updatedCount ? nextList : undefined, result: { updatedCount, advancedCount, nextList } };
+      });
 
       const updatedSubmissions = nextList.filter((sub: any) =>
         scoreMap.has(String(sub?.trackingId || '').trim().toUpperCase())
@@ -184,7 +179,6 @@ export default async function handler(req: any, res: any) {
         return;
       }
       const deleted = await deleteKvItem(KV_SUBMISSIONS_KEY, 'trackingId', trackingId);
-      await deleteKvKey(`etims2027:file:${trackingId}`);
       res.status(200).json({ success: true, cloudSynced: hasKvConfig(), deleted });
       return;
     }

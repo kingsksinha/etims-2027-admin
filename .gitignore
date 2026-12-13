@@ -5,3 +5,5 @@ dist-api/
 .env.*
 .vercel
 *.local
+*.enc
+*.private.json

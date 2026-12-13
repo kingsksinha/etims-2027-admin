@@ -280,6 +280,8 @@ export default function DelegatesTable({
                         </div>
                         <button
                           type="button"
+                          disabled={Boolean(del.rejectionReason)}
+                          title={del.rejectionReason}
                           onClick={(e) => {
                             e.stopPropagation();
                             onToggleUtr(del, isVerified);
@@ -305,7 +307,7 @@ export default function DelegatesTable({
                               <span>
                                 {del.paymentMode?.toLowerCase().includes('desk')
                                   ? 'Desk Payment Pending'
-                                  : 'Pending Check'}
+                                  : del.rejectionReason ? 'Correction requested' : 'Pending Check'}
                               </span>
                             </>
                           )}
@@ -372,7 +374,7 @@ export default function DelegatesTable({
                                 presentationType: del.presentationType,
                                 paymentMode: del.paymentMode,
                                 utrVerified: isVerified,
-                                photoDataUrl: del.photoDataUrl,
+                                photoDataUrl: del.photoDataUrl || (del.hasPhoto ? window.location.origin + '/api/file?delegatePhotoId=' + encodeURIComponent(del.delegateId) : undefined),
                               });
                             }}
                             className="inline-flex items-center gap-1 rounded-lg border border-[#BF982E]/50 bg-[#FAF8F5] hover:bg-[#BF982E]/15 px-2.5 py-1 text-[11px] font-bold text-[#7B1123] cursor-pointer"

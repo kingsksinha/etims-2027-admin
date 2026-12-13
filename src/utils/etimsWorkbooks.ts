@@ -2,8 +2,8 @@ import type { AuditLogEntry, StoredDelegate, StoredSubmission } from '../types';
 import { downloadExcelWorkbook, type ExcelCellInput, type ExcelSheet } from './excelExport';
 
 export function parseFeeNumeric(feeAmount: string): number {
-  const digits = String(feeAmount || '').replace(/[^0-9]/g, '');
-  return digits ? parseInt(digits, 10) : 0;
+  const cleaned = String(feeAmount ?? '').replace(/₹|INR|Rs\.?|[\s,]/gi,'');
+  return /^\d+(?:\.\d{1,2})?$/.test(cleaned) ? Number(cleaned) : 0;
 }
 
 function countWords(text?: string): number {
@@ -36,7 +36,7 @@ export function exportDelegatesExcel(filename: string, delegates: StoredDelegate
     d.emailVerified ? 'Verified' : 'Legacy',
     d.paymentMode,
     d.utrNumber || 'N/A',
-    d.utrVerified ? 'Verified' : 'Pending Check',
+    d.utrVerified ? 'Verified' : d.rejectionReason ? 'Correction requested' : 'Pending Check',
     d.utrVerifiedAt || (d.utrVerified ? 'Verified' : '—'),
     d.checkedInDay1 ? 'Yes' : 'No',
     d.checkedInDay2 ? 'Yes' : 'No',

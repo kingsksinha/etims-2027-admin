@@ -37,7 +37,7 @@ export async function fetchCloudDelegates(): Promise<{
   cloudSynced: boolean;
   delegates: StoredDelegate[];
 }> {
-  const res = await guardedFetch('/api/delegates', { credentials: 'include' });
+  const res = await guardedFetch('/api/delegates', { credentials: 'include', skipDedup: true, cache:'no-store' });
   if (!res.ok) return { cloudSynced: false, delegates: [] };
   const data = await res.json();
   return {
@@ -51,7 +51,7 @@ export async function patchDelegateRecord(
   patch: Partial<
     Pick<
       StoredDelegate,
-      'utrVerified' | 'utrVerifiedAt' | 'checkedInDay1' | 'checkedInDay2' | 'checkedInAt'
+      'paymentVersion' | 'utrVerified' | 'utrVerifiedAt' | 'checkedInDay1' | 'checkedInDay2' | 'checkedInAt'
     >
   >
 ): Promise<boolean> {

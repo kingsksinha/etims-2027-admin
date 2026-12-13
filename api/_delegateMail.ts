@@ -11,6 +11,23 @@ function escapeHtml(val: unknown): string {
     .replace(/"/g, '&quot;');
 }
 
+export function amountWords(value:string):string {
+  const text=String(value||'').replace(/₹|INR|Rs\.?|[\s,]/gi,'');
+  if(!/^\d{1,9}(\.\d{1,2})?$/.test(text))return 'Amount unavailable';
+  const small='Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen'.split(' ');
+  const tens='- - Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety'.split(' ');
+  function say(n:number):string {
+    if(n<20)return small[n];
+    for(const [unit,name] of [[10000000,'Crore'],[100000,'Lakh'],[1000,'Thousand'],[100,'Hundred']] as const){
+      if(n>=unit)return say(Math.floor(n/unit))+' '+name+(n%unit?' '+say(n%unit):'');
+    }
+    return tens[Math.floor(n/10)]+(n%10?' '+small[n%10]:'');
+  }
+  const cents=Math.round(Number(text)*100);
+  return say(Math.floor(cents/100))+' Rupees'+(cents%100?' and '+say(cents%100)+' Paise':'')+' Only';
+}
+
+
 export async function sendDelegateReceiptEmail(
   delegate: any,
   opts?: { retryLog?: EmailLogEntry; overrideEmail?: string }
@@ -19,19 +36,11 @@ export async function sendDelegateReceiptEmail(
     .trim()
     .toLowerCase();
   const isVerified = Boolean(delegate?.utrVerified);
-  const verifiedAtDisplay =
-    delegate?.utrVerifiedAt ||
-    (isVerified
-      ? new Date().toLocaleString('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-      : 'Pending Finance Verification');
-  const receiptNo = `RCPT-${String(delegate?.delegateId || 'ETIMS27').replace(/[^A-Z0-9-]/gi, '')}`;
+  const desk = /desk|cash/i.test(delegate.paymentMode);
+  const verifiedAtDisplay = delegate.utrVerifiedAt || (isVerified ? 'Date unavailable' : 'Pending');
+  const receiptNo = 'RCPT-' + String(delegate.delegateId).replace(/^ETIMS27-/, '');
+  const heading = isVerified ? (desk ? 'Official Cash Receipt' : 'Official Finance Receipt') :
+    desk ? 'Registration Acknowledgement' : 'Provisional Payment Acknowledgement';
   const subject = isVerified
     ? `Official Payment Receipt (${receiptNo}) & Pass Confirmed — ETIMS 2027`
     : `Delegate Pass Summary (${delegate?.delegateId}) — ETIMS 2027`;
@@ -51,10 +60,10 @@ export async function sendDelegateReceiptEmail(
           <tr>
             <td style="background-color:#7B1123;padding:24px 28px;border-bottom:4px solid #BF982E;">
               <div style="font-size:11px;letter-spacing:1.6px;text-transform:uppercase;color:#F3D993;font-weight:700;">
-                ETIMS 2027 &bull; Official Finance Receipt
+                ETIMS 2027 &bull; ${heading}
               </div>
               <h1 style="margin:6px 0 4px;font-size:22px;line-height:1.25;font-weight:800;color:#FFFFFF;">
-                Payment Verified &amp; Receipt Issued
+                ${isVerified ? 'Payment Verified &amp; Receipt Issued' : delegate.rejectionReason ? 'Payment correction required' : 'Payment pending'}
               </h1>
               <div style="font-size:12px;color:#F5E6E8;line-height:1.4;">
                 1st National Conference on Emerging Technologies, Innovation &amp; Multidisciplinary Studies &bull; NSIT, Bihta, Patna
@@ -66,12 +75,12 @@ export async function sendDelegateReceiptEmail(
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td style="font-size:12px;color:#57534E;">
-                    <strong style="color:#1C1917;">Receipt No:</strong>
-                    <span style="font-family:Consolas,Monaco,monospace;color:#7B1123;font-weight:700;">${escapeHtml(receiptNo)}</span>
+                    <strong style="color:#1C1917;">${isVerified ? 'Receipt No.' : 'Pass ID'}</strong>
+                    <span style="font-family:Consolas,Monaco,monospace;color:#7B1123;font-weight:700;">${escapeHtml(isVerified ? receiptNo : delegate.delegateId)}</span>
                   </td>
                   <td align="right">
                     <span style="display:inline-block;background-color:${isVerified ? '#DCFCE7' : '#FEF3C7'};color:${isVerified ? '#166534' : '#92400E'};border:1px solid ${isVerified ? '#86EFAC' : '#FCD34D'};border-radius:999px;padding:3px 10px;font-size:11px;font-weight:800;letter-spacing:0.4px;">
-                      ${isVerified ? 'PAID &amp; VERIFIED' : 'PROVISIONAL &bull; PENDING UTR'}
+                      ${isVerified ? 'PAID &amp; VERIFIED' : 'PAYMENT NOT VERIFIED'}
                     </span>
                   </td>
                 </tr>
@@ -84,13 +93,16 @@ export async function sendDelegateReceiptEmail(
                 Dear <strong>${escapeHtml(delegate?.fullName || 'Delegate')}</strong>,
               </p>
               <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#44403C;">
-                Thank you for registering for <strong>ETIMS 2027</strong>. Your registration fee payment has been verified by the Finance Desk, and your delegate pass is now confirmed. Please retain this email as your official payment receipt.
+                ${isVerified ? 'The Finance Desk has verified your payment. Retain this email as your official receipt.' :
+                  delegate.rejectionReason ? 'Please use the OTP pass lookup on the registration page to submit corrected proof. ' + escapeHtml(delegate.rejectionReason) :
+                  desk ? 'Please pay at the NSIT registration desk. This acknowledgement does not confirm payment.' :
+                  'Finance verification is pending. This acknowledgement does not confirm payment.'}
               </p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FAF8F5;border:1.5px solid #BF982E;border-radius:12px;margin-bottom:20px;">
                 <tr>
                   <td style="padding:16px 20px;" align="center">
                     <div style="font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:#78716C;font-weight:700;">
-                      Confirmed Delegate Pass ID
+                      Delegate Pass ID
                     </div>
                     <div style="font-family:Consolas,Monaco,monospace;font-size:24px;font-weight:900;color:#7B1123;letter-spacing:0.8px;margin:4px 0 6px;">
                       ${escapeHtml(delegate?.delegateId)}
@@ -104,7 +116,7 @@ export async function sendDelegateReceiptEmail(
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #E7E0D6;border-radius:12px;overflow:hidden;margin-bottom:20px;">
                 <tr>
                   <td colspan="2" style="background-color:#F5F1EA;padding:10px 16px;font-size:11px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#7B1123;border-bottom:1px solid #E7E0D6;">
-                    Receipt Breakdown
+                    Registration details
                   </td>
                 </tr>
                 <tr>
@@ -140,12 +152,12 @@ export async function sendDelegateReceiptEmail(
                   <td style="padding:10px 16px;font-size:13px;font-family:Consolas,Monaco,monospace;color:#1C1917;border-bottom:1px solid #F0EAE1;">${escapeHtml(delegate?.utrNumber || 'Desk')}</td>
                 </tr>
                 <tr>
-                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #E7E0D6;">Verified At</td>
+                  <td style="padding:10px 16px;font-size:13px;color:#78716C;border-bottom:1px solid #E7E0D6;">Verification</td>
                   <td style="padding:10px 16px;font-size:13px;color:#1C1917;border-bottom:1px solid #E7E0D6;">${escapeHtml(verifiedAtDisplay)}</td>
                 </tr>
                 <tr style="background-color:#FAF8F5;">
-                  <td style="padding:12px 16px;font-size:14px;font-weight:800;color:#1C1917;">Total Amount Paid</td>
-                  <td style="padding:12px 16px;font-size:16px;font-weight:900;color:#7B1123;">${escapeHtml(delegate?.feeAmount)}</td>
+                  <td style="padding:12px 16px;font-size:14px;font-weight:800;color:#1C1917;">${isVerified ? 'Total Amount Paid' : 'Registration Fee'}</td>
+                  <td style="padding:12px 16px;font-size:16px;font-weight:900;color:#7B1123;">${escapeHtml(delegate?.feeAmount)}<br/><small>${amountWords(delegate.feeAmount)}</small></td>
                 </tr>
               </table>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#FFFDF8;border-left:4px solid #BF982E;border-radius:0 8px 8px 0;margin-bottom:20px;">
@@ -155,7 +167,7 @@ export async function sendDelegateReceiptEmail(
                     &bull; ${
                       isVerified
                         ? 'Your personalized <strong>Official Delegate I-Card (PDF)</strong> with your photo &amp; QR code is attached to this email — make sure to bring a printed copy to the conference.'
-                        : 'Once your UTR is verified by the Finance Desk, your Official Delegate I-Card (PDF) will be emailed to you automatically.'
+                        : 'Once your payment is verified by the Finance Desk, your Official Delegate I-Card (PDF) will be emailed to you automatically.'
                     }<br />
                     &bull; Present your Pass ID (<strong>${escapeHtml(delegate?.delegateId)}</strong>) at the NSIT Registration Desk on <strong>23–24 July 2027</strong>.<br />
                     &bull; Submitting a research paper? Use this same Delegate Pass ID on the submission portal.<br />
@@ -179,7 +191,7 @@ export async function sendDelegateReceiptEmail(
               <strong>Organizing Secretariat:</strong> Dr. Atif Hussain &bull;
               <a href="mailto:etims2027@nsiterp.in" style="color:#7B1123;text-decoration:none;">etims2027@nsiterp.in</a> &bull;
               +91 83402 58426<br />
-              <span style="font-size:11px;color:#78716C;">This is an automated official receipt generated by the ETIMS 2027 Finance Desk.</span>
+              <span style="font-size:11px;color:#78716C;">Issued by the ETIMS 2027 Finance Desk.</span>
             </td>
           </tr>
         </table>
