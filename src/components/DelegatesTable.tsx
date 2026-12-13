@@ -234,6 +234,11 @@ export default function DelegatesTable({
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-1.5 font-mono text-[11px] font-bold text-[#1C1917]">
                           <span>{del.utrNumber ? `UTR: ${del.utrNumber}` : del.paymentMode}</span>
+                          {del.payerName && (
+                            <span className="font-sans text-[10px] font-medium text-[#57534E] truncate max-w-[140px]" title={`Payer: ${del.payerName}`}>
+                              ({del.payerName})
+                            </span>
+                          )}
                           {del.hasPaymentProof && (
                             <span
                               title={`Payment proof attached: ${del.paymentProofName || 'screenshot'}`}

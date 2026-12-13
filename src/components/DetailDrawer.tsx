@@ -296,6 +296,12 @@ export default function DetailDrawer({
                     <div className="text-[10px] font-mono uppercase text-[#57534E]">UTR / Ref</div>
                     <div className="font-mono font-bold text-[#1C1917]">{del.utrNumber || 'N/A'}</div>
                   </div>
+                  {del.payerName && (
+                    <div className="col-span-2">
+                      <div className="text-[10px] font-mono uppercase text-[#57534E]">Payer Name / UPI ID</div>
+                      <div className="font-semibold text-[#1C1917]">{del.payerName}</div>
+                    </div>
+                  )}
                   {del.utrVerifiedAt && (
                     <div className="col-span-2">
                       <div className="text-[10px] font-mono uppercase text-[#57534E]">Verified At</div>

@@ -31,6 +31,7 @@ export interface StoredDelegate {
   presentationType: string;
   paymentMode: string;
   utrNumber?: string;
+  payerName?: string;
   hasPaymentProof?: boolean;
   paymentProofName?: string;
   hasPhoto?: boolean;
