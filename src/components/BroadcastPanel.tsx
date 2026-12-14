@@ -165,6 +165,9 @@ export default function BroadcastPanel({
 
   const handleSelectTemplate = (id: BroadcastTemplateId) => {
     setTemplateId(id);
+    if (id === 'paymentReminder') {
+      setTargetAudience('pending');
+    }
     const tpl = BROADCAST_TEMPLATES[id];
     setSubject(tpl.subject.slice(0, 100));
     setPlainMessage(tpl.plainText);
