@@ -129,6 +129,8 @@ export function getSession(req: any): SessionPayload | null {
 }
 
 export function setAdminCors(req: any, res: any): void {
+  res.setHeader('Cache-Control', 'private, no-store');
+  res.setHeader('Vary', 'Origin');
   const requestOrigin = typeof req.headers?.origin === 'string' ? req.headers.origin : '';
   const configuredOrigin = process.env.ADMIN_CORS_ORIGIN?.trim();
   const hostOrigin = req.headers?.host ? `https://${req.headers.host}` : '';
@@ -139,7 +141,6 @@ export function setAdminCors(req: any, res: any): void {
 
   if (isAllowed && requestOrigin) {
     res.setHeader('Access-Control-Allow-Origin', requestOrigin);
-    res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,POST,PUT,DELETE');
