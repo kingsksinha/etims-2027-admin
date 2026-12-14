@@ -1336,6 +1336,17 @@ export default function App() {
       {/* Slide-out Record Detail Drawer */}
       <DetailDrawer
         record={detailRecord}
+        hasSubmittedPaper={
+          detailTarget?.type === 'delegate' && detailRecord
+            ? submissions.some(
+                (s) =>
+                  s.trackingId.trim().toUpperCase() ===
+                    (detailRecord as StoredDelegate).delegateId.trim().toUpperCase() &&
+                  s.email.trim().toLowerCase() ===
+                    (detailRecord as StoredDelegate).email.trim().toLowerCase()
+              )
+            : false
+        }
         onCertificate={isSuperAdmin ? updated=>{
           setDelegates(rows=>rows.map(d=>d.delegateId===updated.delegateId?updated:d));
           logAudit(updated.certificate?.revokedAt?'Certificate revoked':'Certificate issued',updated.delegateId,'Participation certificate');

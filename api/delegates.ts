@@ -201,16 +201,29 @@ export default async function handler(req: any, res: any) {
       }
       if(action==='email_certificate'){
         if(!session.isSuperAdmin)return res.status(403).json({success:false,message:'Super admin access required.'});
-        const d=(await listKvArray(KV_DELEGATES_KEY)).find(row=>row.delegateId===delegateId);
-        if(!d?.certificate?.id || d.certificate.id!==req.body.expectedId || d.certificate.revokedAt || !d.utrVerified)
-          return res.status(409).json({success:false,message:'No matching active certificate. Sync and retry.'});
+        const [allDelegates, papers] = await Promise.all([
+          listKvArray(KV_DELEGATES_KEY),
+          listKvArray(KV_SUBMISSIONS_KEY),
+        ]);
+        const d = allDelegates.find(row=>row.delegateId===delegateId);
+        const hasPaper = d && papers.some(p =>
+          String(p.trackingId || '').trim().toUpperCase() === String(d.delegateId || '').trim().toUpperCase() &&
+          String(p.email || '').trim().toLowerCase() === String(d.email || '').trim().toLowerCase()
+        );
+        if(!d?.certificate?.id || d.certificate.id!==req.body.expectedId || d.certificate.revokedAt || !d.utrVerified || !hasPaper)
+          return res.status(409).json({success:false,message:'No matching active certificate for a manuscript author. Sync and retry.'});
         const mail=await sendCertificateEmail(d);
         return res.status(mail.ok?200:502).json({success:mail.ok});
       }
       if (action === 'issue_certificate' || action === 'revoke_certificate') {
         if (!session.isSuperAdmin) return res.status(403).json({success:false,message:'Super admin access required.'});
         const issue = action === 'issue_certificate';
-        const templateId=issue ? await currentTemplate() : '';
+        const [templateId, papers] = issue
+          ? await Promise.all([currentTemplate(), listKvArray(KV_SUBMISSIONS_KEY)])
+          : ['', []];
+        const paperSet = new Set(
+          papers.map(p => JSON.stringify([String(p.trackingId || '').trim().toUpperCase(), String(p.email || '').trim().toLowerCase()]))
+        );
         const result = await mutateCollection<{error?:string; updated?:any}>(KV_DELEGATES_KEY, rows=>{
           const item = rows.find(d=>d.delegateId===delegateId);
           if(!item || !delegateId || (item.certificate?.id ?? '') !== req.body.expectedId || item.registeredAt !== req.body.registeredAt)
@@ -218,6 +231,8 @@ export default async function handler(req: any, res: any) {
           const active = item.certificate && !item.certificate.revokedAt;
           if(issue && !item.utrVerified)
             return {result:{error:'Verified payment is required.'}};
+          if(issue && !paperSet.has(JSON.stringify([String(item.delegateId || '').trim().toUpperCase(), String(item.email || '').trim().toLowerCase()])))
+            return {result:{error:'Manuscript submission is required before issuing a certificate.'}};
           if(issue ? active : !active) return {result:{error:'Certificate status changed. Sync and try again.'}};
           const at = new Date().toISOString();
           if(issue) issueParticipation(item,session.email,at,templateId);

@@ -58,8 +58,8 @@ export default function CertificateRegistry({
         : d.certificate
           ? 'Issued'
           : paper
-            ? 'Bulk eligible'
-            : 'Individual only';
+            ? 'Eligible'
+            : 'No manuscript';
     return { d, paper, state };
   });
   const visible = records.filter(
@@ -76,7 +76,7 @@ export default function CertificateRegistry({
     <div className="space-y-5">
       <TemplateEditor onChange={setDesign} delegate={focus?.d}/>
       <div className="flex flex-wrap gap-2">
-        {['All', 'Bulk eligible', 'Individual only', 'Issued', 'Payment pending', 'Revoked'].map((label) => (
+        {['All', 'Eligible', 'No manuscript', 'Issued', 'Payment pending', 'Revoked'].map((label) => (
           <button
             key={label}
             aria-pressed={filter === label}
@@ -191,7 +191,7 @@ export default function CertificateRegistry({
             </div>}
             <p className="mb-4 break-words text-sm">
               {focus.paper?.paperTitle ||
-                'No linked manuscript. Individual issuance requires verified payment.'}
+                'No manuscript submitted — certificates are only issued to delegates with a submitted manuscript.'}
             </p>
             <div className="flex flex-wrap gap-3">
               <button

@@ -19,6 +19,7 @@ import type { ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
 
 interface DetailDrawerProps {
   onCertificate?: (updated:StoredDelegate)=>void;
+  hasSubmittedPaper?: boolean;
   record: StoredSubmission | StoredDelegate | null;
   type: 'submission' | 'delegate' | null;
   onClose: () => void;
@@ -44,6 +45,7 @@ export default function DetailDrawer({
   onToggleUtr,
   onDelete,
   onCertificate,
+  hasSubmittedPaper = false,
 }: DetailDrawerProps) {
   const { addToast } = useToast();
   const [savingCertificate,setSavingCertificate]=useState(false);
@@ -211,10 +213,15 @@ export default function DetailDrawer({
               </div>
               {onCertificate && <section className="rounded-xl border border-[#dbc79a] bg-[#fffaf1] p-4 text-sm">
                 <h3 className="font-bold text-[#641427]">Participation certificate</h3>
-                <p className="my-2 break-all text-xs">{del.certificate?.id || 'Requires verified payment.'}</p>
+                <p className="my-2 break-all text-xs">
+                  {del.certificate?.id ||
+                    (!hasSubmittedPaper
+                      ? 'Manuscript submission is required to issue a certificate.'
+                      : 'Requires verified payment.')}
+                </p>
                 {del.certificate && <p className="mb-3">{del.certificate.revokedAt?'Revoked':!del.utrVerified?'Inactive until payment is verified':'Issued · available in My ETIMS'}</p>}
                 <button type="button" className="rounded-lg bg-[#641427] px-4 py-2 font-semibold text-white disabled:opacity-40"
-                  disabled={savingCertificate||(!(del.certificate&&!del.certificate.revokedAt)&&!del.utrVerified)}
+                  disabled={savingCertificate||(!(del.certificate&&!del.certificate.revokedAt)&&(!del.utrVerified||!hasSubmittedPaper))}
                   onClick={async()=>{
                     const revoke=!!del.certificate&&!del.certificate.revokedAt;
                     if(!window.confirm((revoke?'Revoke':'Issue')+' the participation certificate for '+del.fullName+' ('+del.delegateId+')?'))return;
