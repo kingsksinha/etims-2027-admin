@@ -29,8 +29,16 @@ export default async function handler(req: any, res: any) {
   const delegatePhotoId = String(req.query?.delegatePhotoId || url.searchParams.get('delegatePhotoId') || '').trim();
   const download = (req.query?.download || url.searchParams.get('download')) === '1';
 
+  const validId = /^[A-Za-z0-9_-]{3,40}$/;
   if (!trackingId && !delegateId && !delegatePhotoId) {
     return res.status(400).json({ success: false, message: 'trackingId, delegateId, or delegatePhotoId is required.' });
+  }
+  if (
+    (trackingId && !validId.test(trackingId)) ||
+    (delegateId && !validId.test(delegateId)) ||
+    (delegatePhotoId && !validId.test(delegatePhotoId))
+  ) {
+    return res.status(400).json({ success: false, message: 'Invalid ID format.' });
   }
 
   try {
@@ -77,6 +85,13 @@ export default async function handler(req: any, res: any) {
       res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${safeName}"`);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       return res.status(200).end(buf);
+    }
+
+    const canAccessSubmissions =
+      session.isSuperAdmin ||
+      (Array.isArray(session.permissions) ? session.permissions.includes('submissions') : true);
+    if (!canAccessSubmissions) {
+      return res.status(403).json({ success: false, message: 'Forbidden: Submissions access required.' });
     }
 
     const fileObj = await getKvObject(`etims2027:file:${trackingId}`);

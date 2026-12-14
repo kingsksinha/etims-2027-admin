@@ -263,7 +263,7 @@ export default async function handler(req: any, res: any) {
       const { subject, htmlContent, targetAudience, templateId, variables } = req.body || {};
       const tpl = templateId ? TEMPLATE_PRESETS[String(templateId)] : undefined;
       const rawSubject = String(subject || tpl?.subject || '').trim();
-      const rawHtml = String(htmlContent || tpl?.html || '').trim();
+      const rawHtml = sanitizeBroadcastHtml(String(htmlContent || tpl?.html || '').trim());
       const audience = String(targetAudience || 'all').trim();
 
       if (!rawSubject || rawSubject.length > 100) {
