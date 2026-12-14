@@ -178,8 +178,8 @@ export async function sendDelegateReceiptEmail(
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
                   <td align="center" style="padding-top:4px;">
-                    <a href="https://etims--2027.vercel.app/registration" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#7B1123;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 24px;border-radius:10px;border:1px solid #BF982E;">
-                      Open ETIMS 2027 Portal
+                    <a href="https://etims--2027.vercel.app/dashboard" target="_blank" rel="noopener noreferrer" style="display:inline-block;background-color:#7B1123;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:700;padding:12px 24px;border-radius:10px;border:1px solid #BF982E;">
+                      My ETIMS Dashboard
                     </a>
                   </td>
                 </tr>
@@ -222,4 +222,33 @@ export async function sendDelegateReceiptEmail(
     attachments,
     retryLog: opts?.retryLog,
   });
+}
+
+export async function sendCertificateEmail(d:any,retryLog?:EmailLogEntry):Promise<SendAndLogEmailResult>{
+ const cert=d?.certificate;
+ if(!d?.utrVerified || !cert?.id || cert.revokedAt) return {ok:false,error:'No active certificate.'};
+ const name=escapeHtml(cert.fullName);
+ const institution=escapeHtml(cert.institution);
+ const issued=new Date(cert.issuedAt).toLocaleDateString('en-GB',{dateStyle:'long',timeZone:'Asia/Kolkata'});
+ const url='https://etims--2027.vercel.app/certificate?id='+encodeURIComponent(cert.id);
+ const subject='Your ETIMS 2027 participation certificate is ready';
+ const html=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+ <body style="margin:0;background:#f5f1eb;font:15px/1.6 Arial,sans-serif;color:#392329">
+ <div style="display:none;max-height:0;overflow:hidden">View, verify or save your certificate as a PDF.</div>
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 10px">
+ <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:580px;background:white;border-radius:16px;overflow:hidden;text-align:left">
+ <tr><td bgcolor="#551126" style="padding:26px;color:white;border-bottom:4px solid #d7ac53">
+ <strong style="color:#ffe09a;letter-spacing:1px">ETIMS 2027 &nbsp; · &nbsp; NSIT Bihta</strong>
+ <h1 style="font: bold 28px/1.2 Georgia,serif;margin:14px 0 0">Your certificate is ready</h1></td></tr>
+ <tr><td style="padding:26px;line-height:1.6">Dear ${name},<p>Thank you for participating in ETIMS 2027. We’re pleased to share your certificate of participation.</p>
+ <div style="padding:20px 12px;border:4px double #bf982e;background:#fffbf1;text-align:center;color:#64142b">
+ <span style="font:18px Georgia,serif">Certificate of Participation</span>
+ <div style="font:bold 24px Georgia,serif;margin:12px 0 5px">${name}</div>
+ ${institution}<br><small>Issued ${issued}</small><br><span style="font:12px monospace;word-break:break-all">${escapeHtml(cert.id)}</span></div>
+ <p style="text-align:center;margin:24px 0"><a href="${url}" style="display:inline-block;border:12px solid #72172e;background:#72172e;border-radius:9px;color:white;text-decoration:none;font-weight:bold">View &amp; save certificate</a></p>
+ <p>Select <strong>Print or save PDF</strong> on the certificate page. Anyone you share the link with can verify the certificate.</p>
+ <a style="color:#72172e" href="https://etims--2027.vercel.app/dashboard">Open My ETIMS Dashboard</a></td></tr>
+ <tr><td bgcolor="#fdf9f3" style="padding:18px 26px;font-size:13px;color:#66545a">Need a correction? Contact the ETIMS 2027 Secretariat at <a style="color:#72172e" href="mailto:etims2027@nsiterp.in">etims2027@nsiterp.in</a>.</td></tr>
+ </table></td></tr></table></body></html>`;
+ return sendAndLogEmail({to:String(d.email||'').trim().toLowerCase(),subject,html,template:'CERTIFICATE',passId:d.delegateId,retryLog});
 }

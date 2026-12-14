@@ -5,6 +5,7 @@ export const KV_EMAIL_LOGS_KEY = 'etims:email_logs';
 const MAX_EMAIL_LOGS = 500;
 
 export type EmailTemplateType =
+  | 'CERTIFICATE'
   | 'VERIFIED_PASS'
   | 'UTR_REJECTED'
   | 'MANUSCRIPT_STATUS'

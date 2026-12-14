@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { sendDelegateReceiptEmail } from './_delegateMail.js';
+import { sendCertificateEmail, sendDelegateReceiptEmail } from './_delegateMail.js';
 import {
   deleteKvItem,
   getKvObject,
@@ -144,19 +144,33 @@ export default async function handler(req: any, res: any) {
         if(!session.isSuperAdmin) return res.status(403).json({success:false,message:'Super admin access required.'});
         const papers=await listKvArray(KV_SUBMISSIONS_KEY);
         const matches=new Set(papers.map(p=>JSON.stringify([p.trackingId,String(p.email||'').trim().toLowerCase()])));
-        const issued=await mutateCollection<number>(KV_DELEGATES_KEY, rows=>{
-          let count=0;
+        const issued=await mutateCollection<any[]>(KV_DELEGATES_KEY, rows=>{
+          const recipients:any[]=[];
           const now=new Date().toISOString();
           for(const d of rows){
             // Revoked certificates require an intentional individual reissue.
             if(!d.utrVerified || d.certificate || !d.delegateId || !d.email ||
               !matches.has(JSON.stringify([d.delegateId,String(d.email).trim().toLowerCase()]))) continue;
             issueParticipation(d,session.email,now);
-            count++;
+            recipients.push(d);
           }
-          return count ? {next:rows,result:count} : {result:0};
+          return recipients.length ? {next:rows,result:recipients} : {result:[]};
         },[],papers);
-        return res.status(200).json({success:true,issued});
+        // Keep provider calls outside the transaction, which can retry.
+        let sent=0;
+        for(let i=0;i<issued.length;i+=3){
+          const batch=await Promise.allSettled(issued.slice(i,i+3).map(d=>sendCertificateEmail(d)));
+          sent+=batch.filter(r=>r.status==='fulfilled' && r.value.ok).length;
+        }
+        return res.status(200).json({success:true,issued:issued.length,sent,failed:issued.length-sent});
+      }
+      if(action==='email_certificate'){
+        if(!session.isSuperAdmin)return res.status(403).json({success:false,message:'Super admin access required.'});
+        const d=(await listKvArray(KV_DELEGATES_KEY)).find(row=>row.delegateId===delegateId);
+        if(!d?.certificate?.id || d.certificate.id!==req.body.expectedId || d.certificate.revokedAt || !d.utrVerified)
+          return res.status(409).json({success:false,message:'No matching active certificate. Sync and retry.'});
+        const mail=await sendCertificateEmail(d);
+        return res.status(mail.ok?200:502).json({success:mail.ok});
       }
       if (action === 'issue_certificate' || action === 'revoke_certificate') {
         if (!session.isSuperAdmin) return res.status(403).json({success:false,message:'Super admin access required.'});
@@ -178,7 +192,8 @@ export default async function handler(req: any, res: any) {
           return {next:rows,result:{updated:item}};
         });
         if(result.error)return res.status(409).json({success:false,message:result.error});
-        return res.status(200).json({success:true,delegate:result.updated});
+        const emailSent=issue ? await sendCertificateEmail(result.updated).then(r=>r.ok).catch(()=>false) : undefined;
+        return res.status(200).json({success:true,delegate:result.updated,emailSent});
       }
 
       if (action === 'audit_photos') {

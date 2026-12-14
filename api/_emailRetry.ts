@@ -1,4 +1,4 @@
-import { sendDelegateReceiptEmail } from './_delegateMail.js';
+import { sendCertificateEmail, sendDelegateReceiptEmail } from './_delegateMail.js';
 import type { EmailLogEntry } from './_emailLogs.js';
 import { sendAndLogEmail, type SendAndLogEmailResult } from './_mailer.js';
 import {
@@ -43,7 +43,11 @@ export async function retryEmailLogEntry(
       (d: any) => String(d?.delegateId || '').trim() === String(log.passId).trim()
     );
 
-    if (delegate) {
+    if (log.template === 'CERTIFICATE') {
+      if (!delegate || targetEmail.toLowerCase() !== String(delegate.email).trim().toLowerCase())
+        return {ok:false,error:'Retry only to the registered address.'};
+      result = await sendCertificateEmail(delegate, log);
+    } else if (delegate) {
       if (cleanNewEmail && cleanNewEmail !== String(delegate.email || '').trim().toLowerCase()) {
         const patched = await patchKvItem(KV_DELEGATES_KEY, 'delegateId', delegate.delegateId, {
           email: cleanNewEmail,

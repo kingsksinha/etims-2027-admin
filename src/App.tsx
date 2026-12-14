@@ -833,7 +833,7 @@ export default function App() {
   const certificateActions = (<div className="flex flex-wrap items-center justify-between gap-4 bg-[#511124] p-5 text-white">
               <div><h2 className="font-heading text-xl">Participation certificates</h2>
               <p className="mt-1 text-sm text-[#ffedc9]">All verified payments with a submitted paper, across all pages. No check-in required.</p>
-              <p className="mt-1 text-xs">Existing and revoked certificates are skipped.</p></div>
+              <p className="mt-1 text-xs">Each new certificate is emailed to its delegate. Existing and revoked certificates are skipped.</p></div>
               <button disabled={issuing||syncing} className="rounded-xl bg-[#ffda89] px-5 py-3 text-sm font-bold text-[#481123] disabled:opacity-60"
                 onClick={async()=>{
                   setIssuing(true);
@@ -842,7 +842,7 @@ export default function App() {
                     const result=await res.json();
                     if(!res.ok||!result.success)throw Error(result.message||'Sync and retry.');
                     if(result.issued)logAudit('Certificates issued','BULK',result.issued+' paid delegates with papers');
-                    addToast(result.issued?'Certificates issued: '+result.issued:'No new eligible delegates.','success');
+                    addToast(result.issued?'Certificates issued: '+result.issued+' · Emails accepted: '+result.sent+' · Failed: '+result.failed:'No new eligible delegates.',result.failed?'error':'success');
                     await loadAllData();
                   }catch{addToast('Could not confirm issuance. Sync before retrying.','error')}
                   finally{setIssuing(false)}

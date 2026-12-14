@@ -226,10 +226,21 @@ export default function DetailDrawer({
                       const data=await res.json();
                       if(!res.ok||!data.delegate)throw new Error(data.message||'Sync and retry.');
                       onCertificate(data.delegate);
-                      addToast(revoke?'Certificate revoked':'Certificate issued','success');
+                      addToast(revoke?'Certificate revoked':data.emailSent?'Certificate issued and email accepted':'Certificate issued. Email failed. Use Resend email.',revoke||data.emailSent?'success':'error');
                     }catch(e){addToast(e instanceof Error?e.message:'Sync and retry.','error')}
                     finally{setSavingCertificate(false)}
                   }}>{savingCertificate?'Saving…':del.certificate&&!del.certificate.revokedAt?'Revoke certificate':'Issue certificate'}</button>
+                {del.certificate&&!del.certificate.revokedAt&&del.utrVerified&&<button type="button" disabled={savingCertificate}
+                  className="ml-3 py-2 font-semibold text-[#641427] underline" onClick={async()=>{
+                    setSavingCertificate(true);
+                    try{
+                      const res=await fetch('/api/delegates',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},
+                        body:JSON.stringify({action:'email_certificate',delegateId:del.delegateId,expectedId:del.certificate?.id})});
+                      if(!res.ok||!(await res.json()).success) throw Error();
+                      addToast('Certificate email accepted by provider','success');
+                    }catch{addToast('Email could not be confirmed. Check email logs.','error')}
+                    finally{setSavingCertificate(false)}
+                  }}>Resend email</button>}
               </section>}
 
               <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 space-y-2">

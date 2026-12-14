@@ -78,6 +78,7 @@ export interface BroadcastLogEntry {
 }
 
 export type EmailTemplateType =
+  | 'CERTIFICATE'
   | 'VERIFIED_PASS'
   | 'UTR_REJECTED'
   | 'MANUSCRIPT_STATUS'
