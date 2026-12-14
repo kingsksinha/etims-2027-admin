@@ -100,11 +100,21 @@ export default function DashboardOverview({
   const showCheckinAction = canView('checkin');
   const showCmsEdit = canView('cms');
   const showAuditLink = canView('audit');
+  const showFinancialOverview = showDelegatesAction || showCheckinAction;
+  const showActionCard = isReviewer || showFinancialOverview;
+  const showCmsCard = !isReviewer && showCmsEdit;
+  const bottomCols =
+    [showActionCard, true, showCmsCard].filter(Boolean).length === 3
+      ? 'lg:grid-cols-3'
+      : [showActionCard, true, showCmsCard].filter(Boolean).length === 2
+      ? 'lg:grid-cols-2'
+      : 'lg:grid-cols-1';
 
   return (
     <div className="space-y-6">
-      {/* Top Row: 4 KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Top Row: 4 KPI Cards (Reviewer or Delegate/Finance access only) */}
+      {(isReviewer || showFinancialOverview) && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {isReviewer ? (
           <>
             <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
@@ -220,9 +230,10 @@ export default function DashboardOverview({
             </div>
           </>
         )}
-      </div>
+        </div>
+      )}
 
-      {/* Middle Row: RevenueAnalytics (Admin) or Track Distribution (Reviewer) */}
+      {/* Middle Row: RevenueAnalytics (Delegate/Finance) or Track Distribution (Reviewer) */}
       {isReviewer ? (
         <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs space-y-3">
           <h2 className="font-heading text-base font-bold text-[#1C1917]">
@@ -240,17 +251,18 @@ export default function DashboardOverview({
             ))}
           </div>
         </div>
-      ) : (
+      ) : showFinancialOverview ? (
         <RevenueAnalytics
           delegates={delegates}
           submissions={submissions}
           auditEntries={auditEntries}
         />
-      )}
+      ) : null}
 
       {/* Bottom Row: Action Needed, Recent Activity, CMS Status */}
-      <div className={`grid gap-5 ${isReviewer ? 'lg:grid-cols-2' : 'lg:grid-cols-3'}`}>
+      <div className={`grid gap-5 ${bottomCols}`}>
         {/* Action Needed Card */}
+        {showActionCard && (
         <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
@@ -333,6 +345,7 @@ export default function DashboardOverview({
             )}
           </div>
         </div>
+        )}
 
         {/* Recent Activity Card */}
         <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
@@ -387,8 +400,8 @@ export default function DashboardOverview({
           </div>
         </div>
 
-        {/* CMS Status Card (Admin Only) */}
-        {!isReviewer && (
+        {/* CMS Status Card (CMS Access Only) */}
+        {showCmsCard && (
           <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs flex flex-col justify-between space-y-4">
             <div className="space-y-3">
               <div className="flex items-center justify-between">
