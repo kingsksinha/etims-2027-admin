@@ -20,10 +20,21 @@ export default async function handler(req: any, res: any) {
   }
 
   const auditKey = session.role === 'reviewer' ? KV_REVIEWER_AUDIT_KEY : KV_AUDIT_KEY;
+  const canSeeAllAudit =
+    Boolean(session.isSuperAdmin) ||
+    session.email?.toLowerCase() === 'admin@nsiterp.in' ||
+    session.role === 'admin' ||
+    (Array.isArray(session.permissions) && session.permissions.includes('audit'));
+  const scopeEntries = (list: any[]) =>
+    canSeeAllAudit
+      ? list
+      : list.filter(
+          (e) => String(e?.actor || '').trim().toLowerCase() === session.email.trim().toLowerCase()
+        );
 
   try {
     if (req.method === 'GET') {
-      const entries = await listKvArray(auditKey);
+      const entries = scopeEntries(await listKvArray(auditKey));
       return res.status(200).json({
         success: true,
         cloudSynced: hasKvConfig(),
@@ -51,7 +62,7 @@ export default async function handler(req: any, res: any) {
         detail: String(body.detail || '').slice(0, 240),
       };
 
-      const entries = await appendKvAuditEntry(entry, 100, auditKey);
+      const entries = scopeEntries(await appendKvAuditEntry(entry, 100, auditKey));
       return res.status(200).json({ success: true, entry, entries });
     }
 

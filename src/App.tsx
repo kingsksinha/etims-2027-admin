@@ -960,6 +960,8 @@ export default function App() {
               duplicateUtrCount={duplicateUtrMap.size}
               trackBreakdown={trackBreakdown}
               cmsUpdatedAt={cmsUpdatedAt}
+              currentUserEmail={user?.email || ''}
+              canViewAllAudit={isSuperAdmin || user?.role === 'admin' || allowedViews.includes('audit')}
               registrationStatusLabel={regStatus.label}
               registrationState={regStatus.state}
               submissionStatusLabel={subStatus.label}

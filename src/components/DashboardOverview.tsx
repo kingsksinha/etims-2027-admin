@@ -63,6 +63,8 @@ interface DashboardOverviewProps {
   duplicateUtrCount: number;
   trackBreakdown: TrackStat[];
   cmsUpdatedAt: string | null;
+  currentUserEmail?: string;
+  canViewAllAudit?: boolean;
   registrationStatusLabel?: string;
   registrationState?: 'open' | 'paused' | 'closed' | 'scheduled';
   submissionStatusLabel?: string;
@@ -81,6 +83,8 @@ export default function DashboardOverview({
   duplicateUtrCount,
   trackBreakdown,
   cmsUpdatedAt,
+  currentUserEmail = '',
+  canViewAllAudit = false,
   registrationStatusLabel = 'Open',
   registrationState = 'open',
   submissionStatusLabel = 'Open',
@@ -103,6 +107,13 @@ export default function DashboardOverview({
   const showFinancialOverview = showDelegatesAction || showCheckinAction;
   const showActionCard = isReviewer || showFinancialOverview;
   const showCmsCard = !isReviewer && showCmsEdit;
+  const visibleAuditEntries = canViewAllAudit
+    ? auditEntries
+    : auditEntries.filter(
+        (e) =>
+          !currentUserEmail ||
+          String(e.actor || '').trim().toLowerCase() === currentUserEmail.trim().toLowerCase()
+      );
   const bottomCols =
     [showActionCard, true, showCmsCard].filter(Boolean).length === 3
       ? 'lg:grid-cols-3'
@@ -366,11 +377,11 @@ export default function DashboardOverview({
               )}
             </div>
 
-            {auditEntries.length === 0 ? (
+            {visibleAuditEntries.length === 0 ? (
               <p className="text-xs text-[#78716C] py-4 text-center">No recent activity recorded yet.</p>
             ) : (
               <div className="divide-y divide-[#E7E0D6]">
-                {auditEntries.slice(0, 5).map((entry) => (
+                {visibleAuditEntries.slice(0, 5).map((entry) => (
                   <div key={entry.id} className="py-2 flex items-center justify-between gap-2 text-xs">
                     <div className="flex items-start gap-2.5 min-w-0">
                       <span
