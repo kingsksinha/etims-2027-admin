@@ -3,6 +3,7 @@ import {
   LayoutDashboard,
   Users,
   FileText,
+  Award,
   QrCode,
   Globe,
   History,
@@ -22,6 +23,7 @@ export type DashboardView =
   | 'delegates'
   | 'submissions'
   | 'checkin'
+  | 'certificates'
   | 'cms'
   | 'broadcast'
   | 'faculty'
@@ -62,6 +64,7 @@ const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
     title: 'Manuscripts',
     subtitle: 'Inspect abstracts, review files, and update TPC review stages',
   },
+  certificates: {title:'Certificate Management',subtitle:'Review, issue and verify participation certificates'},
   checkin: {
     title: 'QR Check-In Desk',
     subtitle: 'Event-day camera QR scanner, image decoder, and Day 1 / Day 2 passes',
@@ -134,6 +137,7 @@ export default function DashboardLayout({
       label: 'QR Check-In Desk',
       icon: QrCode,
     },
+    {id:'certificates',label:'Certificate Management',icon:Award},
     {
       id: 'cms',
       label: 'Website CMS',

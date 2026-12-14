@@ -6,11 +6,18 @@ import {
   getSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
+  KV_SUBMISSIONS_KEY,
   listKvArray,
   patchKvItem,
   mutateCollection,
   setAdminCors,
 } from './_utils.js';
+
+function issueParticipation(item:any,by:string,at:string) {
+  const id='ET27-'+randomBytes(16).toString('hex').toUpperCase();
+  item.certificate={id,issuedAt:at,fullName:item.fullName,institution:item.institution};
+  item.certificateHistory=[...(item.certificateHistory||[]),{id,action:'issue_certificate',by,at}];
+}
 
 export default async function handler(req: any, res: any) {
   setAdminCors(req, res);
@@ -133,6 +140,24 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'POST') {
       const { action, delegateId } = req.body || {};
+      if (action === 'issue_certificates') {
+        if(!session.isSuperAdmin) return res.status(403).json({success:false,message:'Super admin access required.'});
+        const papers=await listKvArray(KV_SUBMISSIONS_KEY);
+        const matches=new Set(papers.map(p=>JSON.stringify([p.trackingId,String(p.email||'').trim().toLowerCase()])));
+        const issued=await mutateCollection<number>(KV_DELEGATES_KEY, rows=>{
+          let count=0;
+          const now=new Date().toISOString();
+          for(const d of rows){
+            // Revoked certificates require an intentional individual reissue.
+            if(!d.utrVerified || d.certificate || !d.delegateId || !d.email ||
+              !matches.has(JSON.stringify([d.delegateId,String(d.email).trim().toLowerCase()]))) continue;
+            issueParticipation(d,session.email,now);
+            count++;
+          }
+          return count ? {next:rows,result:count} : {result:0};
+        },[],papers);
+        return res.status(200).json({success:true,issued});
+      }
       if (action === 'issue_certificate' || action === 'revoke_certificate') {
         if (!session.isSuperAdmin) return res.status(403).json({success:false,message:'Super admin access required.'});
         const issue = action === 'issue_certificate';
@@ -141,15 +166,15 @@ export default async function handler(req: any, res: any) {
           if(!item || !delegateId || (item.certificate?.id ?? '') !== req.body.expectedId || item.registeredAt !== req.body.registeredAt)
             return {result:{error:'Registration changed. Sync and try again.'}};
           const active = item.certificate && !item.certificate.revokedAt;
-          if(issue && (!item.utrVerified || !(item.checkedInDay1 || item.checkedInDay2)))
-            return {result:{error:'Verified payment and attendance are required.'}};
+          if(issue && !item.utrVerified)
+            return {result:{error:'Verified payment is required.'}};
           if(issue ? active : !active) return {result:{error:'Certificate status changed. Sync and try again.'}};
           const at = new Date().toISOString();
-          item.certificate = issue ? {
-            id:'ET27-'+randomBytes(16).toString('hex').toUpperCase(),issuedAt:at,
-            fullName:item.fullName,institution:item.institution
-          } : {...item.certificate,revokedAt:at};
-          item.certificateHistory = [...(item.certificateHistory||[]),{id:item.certificate.id,action,by:session.email,at}];
+          if(issue) issueParticipation(item,session.email,at);
+          else {
+            item.certificate={...item.certificate,revokedAt:at};
+            item.certificateHistory=[...(item.certificateHistory||[]),{id:item.certificate.id,action,by:session.email,at}];
+          }
           return {next:rows,result:{updated:item}};
         });
         if(result.error)return res.status(409).json({success:false,message:result.error});

@@ -334,7 +334,8 @@ export async function listKvArray(kvKey: string): Promise<any[]> {
 export async function mutateCollection<T>(
   key: string,
   change: (rows: any[]) => { next?: any[]; result: T },
-  removeKeys: string[] = []
+  removeKeys: string[] = [],
+  expectedSubmissions?: any[]
 ): Promise<T> {
   if (!hasKvConfig()) {
     if (isProductionEnv()) throw new Error('Storage unavailable');
@@ -344,8 +345,13 @@ export async function mutateCollection<T>(
   }
   const script = `
     if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+    local last = #KEYS
+    if ARGV[3] then
+      if (redis.call('GET',KEYS[last]) or '[]') ~= ARGV[3] then return -1 end
+      last = last - 1
+    end
     redis.call('SET', KEYS[1], ARGV[2])
-    for i=2,#KEYS do redis.call('DEL', KEYS[i]) end
+    for i=2,last do redis.call('DEL', KEYS[i]) end
     return 1
   `;
   for (let attempt = 0; attempt < 12; attempt++) {
@@ -356,7 +362,9 @@ export async function mutateCollection<T>(
     if (!next) return result;
     const response = await kvRequest('/', {
       method: 'POST',
-      body: JSON.stringify(['EVAL', script, 1 + removeKeys.length, key, ...removeKeys, raw ?? '', JSON.stringify(next)]),
+      body: JSON.stringify(['EVAL', script, 1 + removeKeys.length + (expectedSubmissions ? 1 : 0), key, ...removeKeys,
+        ...(expectedSubmissions ? [KV_SUBMISSIONS_KEY] : []), raw ?? '', JSON.stringify(next),
+        ...(expectedSubmissions ? [JSON.stringify(expectedSubmissions)] : [])]),
     });
     if (response.result === 1) return result;
     if (response.result !== 0) throw new Error('Unexpected write response');

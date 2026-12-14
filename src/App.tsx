@@ -1,3 +1,4 @@
+import CertificateRegistry from './components/CertificateRegistry';
 import FinanceLedger from './components/FinanceLedger';
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
@@ -59,6 +60,7 @@ const VALID_VIEWS: DashboardView[] = [
   'delegates',
   'submissions',
   'checkin',
+  'certificates',
   'cms',
   'broadcast',
   'faculty',
@@ -77,11 +79,11 @@ function getInitialViewFromUrl(): DashboardView {
 function getAllowedViewsForUser(u: AdminUser | null): DashboardView[] {
   if (!u) return ['overview'];
   if (u.isSuperAdmin || u.email.toLowerCase() === 'admin@nsiterp.in') {
-    return ['overview', 'delegates', 'submissions', 'checkin', 'cms', 'broadcast', 'faculty', 'audit'];
+    return ['overview', 'delegates', 'submissions', 'checkin', 'certificates', 'cms', 'broadcast', 'faculty', 'audit'];
   }
   if (Array.isArray(u.permissions) && u.permissions.length > 0) {
     const filtered = u.permissions.filter(
-      (p): p is DashboardView => VALID_VIEWS.includes(p as DashboardView) && p !== 'faculty'
+      (p): p is DashboardView => VALID_VIEWS.includes(p as DashboardView) && p !== 'faculty' && p !== 'certificates'
     );
     if (!filtered.includes('overview')) filtered.unshift('overview');
     return Array.from(new Set(filtered));
@@ -112,6 +114,7 @@ export default function App() {
   const [emailLogsLoading, setEmailLogsLoading] = useState(false);
   const [auditSubTab, setAuditSubTab] = useState<'activity' | 'email'>('activity');
   const [cloudSynced, setCloudSynced] = useState(false);
+  const [issuing,setIssuing]=useState(false);
   const [syncing, setSyncing] = useState(false);
   const [verifiedBanner, setVerifiedBanner] = useState<StoredDelegate | null>(null);
 
@@ -827,6 +830,24 @@ export default function App() {
     }
   };
 
+  const certificateActions = (<div className="flex flex-wrap items-center justify-between gap-4 bg-[#511124] p-5 text-white">
+              <div><h2 className="font-heading text-xl">Participation certificates</h2>
+              <p className="mt-1 text-sm text-[#ffedc9]">All verified payments with a submitted paper, across all pages. No check-in required.</p>
+              <p className="mt-1 text-xs">Existing and revoked certificates are skipped.</p></div>
+              <button disabled={issuing||syncing} className="rounded-xl bg-[#ffda89] px-5 py-3 text-sm font-bold text-[#481123] disabled:opacity-60"
+                onClick={async()=>{
+                  setIssuing(true);
+                  try{
+                    const res=await fetch('/api/delegates',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'issue_certificates'})});
+                    const result=await res.json();
+                    if(!res.ok||!result.success)throw Error(result.message||'Sync and retry.');
+                    if(result.issued)logAudit('Certificates issued','BULK',result.issued+' paid delegates with papers');
+                    addToast(result.issued?'Certificates issued: '+result.issued:'No new eligible delegates.','success');
+                    await loadAllData();
+                  }catch{addToast('Could not confirm issuance. Sync before retrying.','error')}
+                  finally{setIssuing(false)}
+                }}>{issuing?'Issuing…':'Issue all eligible certificates'}</button>
+            </div>);
   return (
     <>
       <SessionTimeoutGuard userEmail={user.email} />
@@ -948,8 +969,14 @@ export default function App() {
           );
         })()}
 
+        {activeView === 'certificates' && isSuperAdmin && <div className="space-y-5">
+          <div className="overflow-hidden rounded-2xl">{certificateActions}</div>
+          <CertificateRegistry delegates={delegates} submissions={submissions}
+            manage={del=>setDetailTarget({type:'delegate',id:del.delegateId})}/>
+        </div>}
         {activeView === 'delegates' && allowedViews.includes('delegates') && (
           <div className="rounded-3xl border border-[#E7E0D6] bg-white shadow-sm overflow-hidden">
+            {isSuperAdmin && certificateActions}
             <FinanceLedger delegates={delegates} refresh={loadAllData}
               open={del => setDetailTarget({type:'delegate',id:del.delegateId})} />
             <DelegatesTable

@@ -211,10 +211,10 @@ export default function DetailDrawer({
               </div>
               {onCertificate && <section className="rounded-xl border border-[#dbc79a] bg-[#fffaf1] p-4 text-sm">
                 <h3 className="font-bold text-[#641427]">Participation certificate</h3>
-                <p className="my-2 break-all text-xs">{del.certificate?.id || 'Requires verified payment and at least one day of attendance.'}</p>
-                {del.certificate && <p className="mb-3">{del.certificate.revokedAt?'Revoked':!del.utrVerified||!(del.checkedInDay1||del.checkedInDay2)?'Inactive until payment and attendance are verified':'Issued · available in My ETIMS'}</p>}
+                <p className="my-2 break-all text-xs">{del.certificate?.id || 'Requires verified payment.'}</p>
+                {del.certificate && <p className="mb-3">{del.certificate.revokedAt?'Revoked':!del.utrVerified?'Inactive until payment is verified':'Issued · available in My ETIMS'}</p>}
                 <button type="button" className="rounded-lg bg-[#641427] px-4 py-2 font-semibold text-white disabled:opacity-40"
-                  disabled={savingCertificate||(!(del.certificate&&!del.certificate.revokedAt)&&(!del.utrVerified||!(del.checkedInDay1||del.checkedInDay2)))}
+                  disabled={savingCertificate||(!(del.certificate&&!del.certificate.revokedAt)&&!del.utrVerified)}
                   onClick={async()=>{
                     const revoke=!!del.certificate&&!del.certificate.revokedAt;
                     if(!window.confirm((revoke?'Revoke':'Issue')+' the participation certificate for '+del.fullName+' ('+del.delegateId+')?'))return;

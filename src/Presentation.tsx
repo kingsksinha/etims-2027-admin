@@ -135,6 +135,7 @@ export default function Presentation() {
                     ? 'Revoke sample certificate'
                     : 'Issue sample certificate'}
             </button>
+            {person.paid&&!person.attended&&<button className="mt-3 block underline" onClick={()=>update({issued:!person.issued})}>{person.issued?'Revoke sample certificate':'Issue sample certificate'}</button>}
           </section>
         </div>
       </div>
