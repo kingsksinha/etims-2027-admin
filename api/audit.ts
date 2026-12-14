@@ -22,9 +22,7 @@ export default async function handler(req: any, res: any) {
   const auditKey = session.role === 'reviewer' ? KV_REVIEWER_AUDIT_KEY : KV_AUDIT_KEY;
   const canSeeAllAudit =
     Boolean(session.isSuperAdmin) ||
-    session.email?.toLowerCase() === 'admin@nsiterp.in' ||
-    session.role === 'admin' ||
-    (Array.isArray(session.permissions) && session.permissions.includes('audit'));
+    session.email?.toLowerCase() === 'admin@nsiterp.in';
   const scopeEntries = (list: any[]) =>
     canSeeAllAudit
       ? list
