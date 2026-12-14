@@ -1,5 +1,4 @@
 import { getActiveSession, getKvObject, setAdminCors } from './_utils.js';
-import { r2Get } from './_r2.js';
 
 const SAFE_MIME_TYPES = new Set([
   'application/pdf',
@@ -53,17 +52,6 @@ export default async function handler(req: any, res: any) {
         return res.status(403).json({ success: false, message: 'Forbidden: Finance access required.' });
       }
       const photoObj = await getKvObject(`etims2027:delegate_photo:${delegatePhotoId}`);
-      if (photoObj?.storage === 'r2' && typeof photoObj.r2Key === 'string') {
-        const r2Obj = await r2Get(photoObj.r2Key);
-        if (!r2Obj) {
-          return res.status(404).json({ success: false, message: 'No delegate photo stored.' });
-        }
-        const mime = SAFE_MIME_TYPES.has(photoObj.fileMimeType) ? photoObj.fileMimeType : r2Obj.contentType;
-        res.setHeader('Content-Type', mime);
-        res.setHeader('Content-Length', String(r2Obj.buffer.length));
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        return res.status(200).end(r2Obj.buffer);
-      }
       const dataUrl = String(photoObj?.photoDataUrl || '');
       const m = dataUrl.match(/^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i);
       if (!m) {
@@ -86,20 +74,12 @@ export default async function handler(req: any, res: any) {
         return res.status(403).json({ success: false, message: 'Forbidden: Finance access required.' });
       }
       const proofObj = await getKvObject(`etims2027:payment_proof:${delegateId}`);
-      if (!proofObj) {
+      if (!proofObj || typeof proofObj.fileData !== 'string') {
         return res.status(404).json({ success: false, message: 'No payment proof stored for this delegate.' });
       }
       const mime = SAFE_MIME_TYPES.has(proofObj.fileMimeType) ? proofObj.fileMimeType : 'image/png';
       const safeName = String(proofObj.fileName || `${delegateId}-proof`).replace(/[^a-zA-Z0-9._-]/g, '_');
-      let buf: Buffer | null = null;
-      if (proofObj.storage === 'r2' && typeof proofObj.r2Key === 'string') {
-        buf = (await r2Get(proofObj.r2Key))?.buffer || null;
-      } else if (typeof proofObj.fileData === 'string') {
-        buf = Buffer.from(proofObj.fileData, 'base64');
-      }
-      if (!buf) {
-        return res.status(404).json({ success: false, message: 'No payment proof stored for this delegate.' });
-      }
+      const buf = Buffer.from(proofObj.fileData, 'base64');
       res.setHeader('Content-Type', mime);
       res.setHeader('Content-Length', String(buf.length));
       res.setHeader('Content-Disposition', `${download ? 'attachment' : 'inline'}; filename="${safeName}"`);
@@ -115,7 +95,7 @@ export default async function handler(req: any, res: any) {
     }
 
     const fileObj = await getKvObject(`etims2027:file:${trackingId}`);
-    if (!fileObj) {
+    if (!fileObj || typeof fileObj.fileData !== 'string') {
       return res.status(404).json({ success: false, message: 'No uploaded file stored for this manuscript.' });
     }
 
@@ -123,15 +103,7 @@ export default async function handler(req: any, res: any) {
       ? fileObj.fileMimeType
       : 'application/pdf';
     const safeName = String(fileObj.fileName || `${trackingId}.pdf`).replace(/[^a-zA-Z0-9._-]/g, '_');
-    let buf: Buffer | null = null;
-    if (fileObj.storage === 'r2' && typeof fileObj.r2Key === 'string') {
-      buf = (await r2Get(fileObj.r2Key))?.buffer || null;
-    } else if (typeof fileObj.fileData === 'string') {
-      buf = Buffer.from(fileObj.fileData, 'base64');
-    }
-    if (!buf) {
-      return res.status(404).json({ success: false, message: 'No uploaded file stored for this manuscript.' });
-    }
+    const buf = Buffer.from(fileObj.fileData, 'base64');
 
     res.setHeader('Content-Type', mime);
     res.setHeader('Content-Length', String(buf.length));
