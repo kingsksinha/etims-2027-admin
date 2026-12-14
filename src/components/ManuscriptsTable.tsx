@@ -231,7 +231,7 @@ export default function ManuscriptsTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs border-collapse">
+        <table className="desk-records w-full text-left text-xs border-collapse">
           <thead className="bg-[#FAF8F5] text-[#57534E] font-mono uppercase text-[10px] border-y border-[#E7E0D6]">
             <tr>
               <th className="pl-5 pr-2 py-3 w-10">

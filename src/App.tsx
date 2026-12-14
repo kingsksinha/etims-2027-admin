@@ -241,7 +241,7 @@ export default function App() {
   }, [user, loadAllData]);
 
   const totalRevenue = useMemo(
-    () => delegates.reduce((sum, d) => sum + parseFeeNumeric(d.feeAmount), 0),
+    () => delegates.reduce((sum, d) => sum + (d.utrVerified ? parseFeeNumeric(d.feeAmount) : 0), 0),
     [delegates]
   );
 
@@ -852,6 +852,9 @@ export default function App() {
     <>
       <SessionTimeoutGuard userEmail={user.email} />
       <DashboardLayout
+        delegates={allowedViews.includes('delegates') ? delegates : []}
+        submissions={allowedViews.includes('submissions') ? submissions : []}
+        openRecord={setDetailTarget}
         activeView={activeView}
         onSelectView={(view) => handleViewChange(view)}
         isReviewer={isReviewer}

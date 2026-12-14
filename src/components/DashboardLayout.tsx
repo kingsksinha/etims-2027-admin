@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import WorkspaceSearch, { type RecordSearch } from './WorkspaceSearch';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   LayoutDashboard,
   Users,
@@ -29,7 +30,7 @@ export type DashboardView =
   | 'faculty'
   | 'audit';
 
-interface DashboardLayoutProps {
+interface DashboardLayoutProps extends RecordSearch {
   activeView: DashboardView;
   onSelectView: (view: DashboardView) => void;
   isReviewer: boolean;
@@ -54,20 +55,20 @@ interface DashboardLayoutProps {
 const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
   overview: {
     title: 'Overview',
-    subtitle: 'Live conference metrics, action items, and recent activity',
+    subtitle: 'ETIMS 2027 · NSIT Bihta, Patna',
   },
   delegates: {
     title: 'Delegates & Finance',
-    subtitle: 'Manage registrations, Email OTP verification, and UTR approvals',
+    subtitle: 'Registrations, payments and receipts',
   },
   submissions: {
     title: 'Manuscripts',
-    subtitle: 'Inspect abstracts, review files, and update TPC review stages',
+    subtitle: 'Papers, review stages and decisions',
   },
   certificates: {title:'Certificate Management',subtitle:'Review, issue and verify participation certificates'},
   checkin: {
     title: 'QR Check-In Desk',
-    subtitle: 'Event-day camera QR scanner, image decoder, and Day 1 / Day 2 passes',
+    subtitle: 'Scan passes and record attendance',
   },
   cms: {
     title: 'Website CMS',
@@ -75,7 +76,7 @@ const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
   },
   broadcast: {
     title: 'Broadcast Notifications',
-    subtitle: 'Send targeted conference announcements with live templates and batch controls',
+    subtitle: 'Email selected conference participants',
   },
   faculty: {
     title: 'Faculty Access',
@@ -83,11 +84,12 @@ const VIEW_META: Record<DashboardView, { title: string; subtitle: string }> = {
   },
   audit: {
     title: 'Activity Audit Log',
-    subtitle: 'Immutable cloud-synced trail of secretariat and reviewer actions',
+    subtitle: 'Workspace history and email delivery',
   },
 };
 
 export default function DashboardLayout({
+  delegates, submissions, openRecord,
   activeView,
   onSelectView,
   isReviewer,
@@ -110,6 +112,25 @@ export default function DashboardLayout({
 }: DashboardLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  useEffect(()=>{
+    window.scrollTo(0,0);
+  },[activeView]);
+  useEffect(()=>{
+    if(!mobileOpen)return;
+    const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setMobileOpen(false)};
+    const desktop=window.matchMedia('(min-width:1024px)');
+    const resize=()=>{if(desktop.matches)setMobileOpen(false)};
+    desktop.addEventListener('change',resize);
+    const old=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    window.addEventListener('keydown',close);
+    document.querySelector<HTMLButtonElement>('[aria-hidden="false"] button[aria-label="Close navigation menu"]')?.focus();
+    return ()=>{
+      desktop.removeEventListener('change',resize);
+      document.body.style.overflow=old;
+      window.removeEventListener('keydown',close);
+    };
+  },[mobileOpen]);
   const allNavItems: Array<{
     id: DashboardView;
     label: string;
@@ -175,7 +196,7 @@ export default function DashboardLayout({
   const currentMeta = VIEW_META[activeView] || VIEW_META.overview;
 
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white text-[#1C1917] select-none">
+    <div className="desk-rail flex h-full flex-col bg-white text-[#1C1917] select-none">
       {/* Crest & Role Header */}
       <div className="flex items-center justify-between gap-2.5 border-b border-[#E7E0D6] px-4 py-4 bg-gradient-to-b from-[#FAF8F5] to-white">
         <div className="flex items-center gap-3 min-w-0">
@@ -219,6 +240,7 @@ export default function DashboardLayout({
             <button
               key={item.id}
               type="button"
+              aria-current={isActive ? "page" : undefined}
               onClick={() => handleNavClick(item.id)}
               className={`w-full flex items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-bold transition-all cursor-pointer ${
                 isActive
@@ -301,7 +323,7 @@ export default function DashboardLayout({
   );
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917] flex">
+    <div className="desk-shell min-h-screen bg-[#FAF8F5] text-[#1C1917] flex">
       {/* Desktop Fixed Sidebar (240px) */}
       <aside className="hidden lg:block fixed inset-y-0 left-0 z-30 w-60 border-r border-[#E7E0D6] bg-white">
         {sidebarContent}
@@ -312,7 +334,7 @@ export default function DashboardLayout({
         className={`lg:hidden fixed inset-0 z-50 transition-opacity duration-200 ${
           mobileOpen ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
-        aria-hidden={!mobileOpen}
+        inert={!mobileOpen} aria-hidden={!mobileOpen}
       >
         <div
           className="fixed inset-0 bg-[#1C1917]/50 backdrop-blur-xs"
@@ -328,7 +350,7 @@ export default function DashboardLayout({
       </div>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 lg:pl-60">
+      <div inert={mobileOpen} className="desk-body flex-1 flex flex-col min-w-0 lg:pl-60">
         {/* Sticky Topbar (64px) */}
         <header className="sticky top-0 z-20 h-16 border-b border-[#E7E0D6] bg-white/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -341,18 +363,14 @@ export default function DashboardLayout({
               <Menu className="h-4 w-4" />
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#78716C]">
-                <span>ETIMS 2027</span>
-                <span>/</span>
-                <span className="text-[#7B1123] font-bold">{currentMeta.title}</span>
-              </div>
-              <h1 className="font-heading text-base sm:text-lg font-black text-[#1C1917] truncate">
-                {currentMeta.title}
-              </h1>
+              <h1 className="font-heading text-xl font-black">{currentMeta.title}</h1>
+              <p className="desk-sub">{currentMeta.subtitle}</p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <WorkspaceSearch sections={navItems} navigate={handleNavClick} delegates={delegates}
+              submissions={submissions} openRecord={openRecord}/>
             {lastSyncedAt && (
               <span className="hidden xl:inline text-[11px] font-mono text-[#78716C] mr-1">
                 Synced {lastSyncedAt}
@@ -360,7 +378,7 @@ export default function DashboardLayout({
             )}
             <button
               type="button"
-              onClick={onRefresh}
+              aria-label="Sync now" title={lastSyncedAt?'Last synced '+lastSyncedAt:'Sync now'} onClick={onRefresh}
               disabled={syncing}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] hover:border-[#7B1123] px-3 py-2 text-xs font-bold text-[#1C1917] cursor-pointer disabled:opacity-60"
             >
@@ -369,14 +387,14 @@ export default function DashboardLayout({
             </button>
             <button
               type="button"
-              onClick={onExportCsv}
+              aria-label="Export Excel" title="Export Excel" onClick={onExportCsv}
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#7B1123] bg-white hover:bg-[#7B1123] hover:text-white px-3 py-2 text-xs font-bold text-[#7B1123] transition-colors cursor-pointer"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">{isReviewer ? 'Manuscripts Excel' : 'Export Excel'}</span>
             </button>
             <a
-              href="https://etims--2027.vercel.app"
+              aria-label="View live site" title="View live site" href="https://etims--2027.vercel.app"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#7B1123] hover:bg-[#5C1324] px-3 py-2 text-xs font-bold text-white shadow-xs transition-colors"
@@ -388,7 +406,7 @@ export default function DashboardLayout({
         </header>
 
         {/* Active Workspace View */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24">
+        <main data-view={activeView} className="flex-1 p-4 sm:p-6 lg:p-8 pb-24">
           <div className="mx-auto max-w-7xl space-y-6">{children}</div>
         </main>
       </div>

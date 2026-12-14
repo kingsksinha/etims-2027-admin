@@ -1,0 +1,88 @@
+@media screen {
+  .desk-shell {background:#f6f4ef;color:#261b1c;font-variant-numeric:tabular-nums}
+  .desk-shell button:enabled {cursor:pointer}
+  .desk-shell :is(button,a,input,select,textarea):focus-visible {outline:3px solid #b88b31;outline-offset:2px}
+  .desk-rail {background:linear-gradient(165deg,#581329,#350b19 75%);color:white}
+  .desk-rail>div:first-child {background:none;border-color:#ffffff26;padding-block:21px}
+  .desk-rail>div:first-child span {color:white}
+  .desk-rail>div:first-child .font-heading {font-size:19px}
+  .desk-rail>div:first-child .font-mono {padding:0;background:none;border:none;color:#f3d69a;letter-spacing:.15em}
+  .desk-rail>div:first-child button {color:white;background:none}
+  .desk-rail nav {scrollbar-width:thin;scrollbar-color:#ffffff44 transparent;padding-top:22px}
+  .desk-rail nav>span {letter-spacing:.18em;color:#e2b687;margin-bottom:6px}
+  .desk-rail nav button {color:#f9e9e7;font-size:12.5px;min-height:43px;font-weight:550}
+  .desk-rail nav button svg {color:#dcbaba}
+  .desk-rail nav button>span:nth-child(2):not(.bg-red-600,.bg-amber-400) {background:#ffffff17;color:white;border:0}
+  .desk-rail nav button:hover {background:#ffffff18}
+  .desk-rail nav button[aria-current] {background:#fbe6b8;color:#47111d;font-weight:750}
+  .desk-rail nav button[aria-current] svg {color:#7b1123}
+  .desk-rail nav button[aria-current]>span:nth-child(2):not(.bg-red-600,.bg-amber-400) {background:#fff9;color:#45101c}
+  .desk-rail>div:last-child {background:none;border-color:#ffffff24}
+  .desk-rail>div:last-child>div {background:#ffffff0b;border-color:#ffffff24}
+  .desk-rail>div:last-child :is(div,span,button) {color:#fff4e4;border-color:#ffffff24}
+  .desk-rail>div:last-child button:hover {background:#ffffff24}
+  .desk-body>header {height:78px}
+  .desk-body>header h1 {line-height:1.2;color:#491023}
+  .desk-sub {margin-top:4px;color:#746562;font-size:12px}
+  .desk-body>main {width:100%;max-width:1700px;margin-inline:auto;padding:24px clamp(16px,2vw,36px) 110px}
+  .desk-body>header :is(button,a) {min-height:38px;border-radius:10px}
+  .desk-find {display:flex;align-items:center;gap:9px;border:1px solid #dfd8ce;padding:0 10px;color:#635658;font-size:13px;background:#fff}
+  .desk-find:hover {border-color:#7b1123}
+  .desk-find kbd {font-size:10px;background:#f6f4ef;border:1px solid #e9e1d6;padding:2px 5px;border-radius:5px}
+  .desk-dialog {margin:12vh auto auto;width:min(94vw,570px);background:white;border-radius:18px;box-shadow:0 24px 100px #27061247;color:#431424}
+  .desk-dialog::backdrop {background:#26051275;backdrop-filter:blur(4px)}
+  .desk-dialog [role=listbox] {padding:8px;max-height:52dvh;overflow:auto}
+  .desk-dialog [role=option] {display:flex;align-items:center;width:100%;gap:12px;padding:13px;text-align:left;border-radius:9px;font-size:14px;font-weight:600}
+  .desk-dialog [role=option]:is(:hover,[aria-selected=true]) {background:#fcf0db}
+  .desk-dialog small {color:#776261;max-width:42%;overflow-wrap:anywhere}
+  .desk-metrics {background:linear-gradient(114deg,#591329,#771b34 65%,#531227);border-radius:18px;overflow:hidden;box-shadow:0 6px 18px #4d0c1f12}
+  .desk-metrics>div {background:none;border:0;border-radius:0;padding:22px;box-shadow:inset 1px 0 #ffffff24}
+  .desk-metrics>div>span {color:white}
+  .desk-metrics>div>span:last-child {color:#f2d9d6;font-size:12px}
+  .desk-metrics>div>div>span {color:#ffe3ad;letter-spacing:.08em}
+  .desk-metrics>div>div>span:last-child {background:#ffffff14;border-radius:50%}
+  .desk-metrics>div>span:first-of-type {font-size:clamp(28px,2.45vw,44px);line-height:1.2}
+  .desk-body main[data-view=overview] h3 {font-size:17px}
+  .desk-body main[data-view=overview] section[aria-label] {gap:20px}
+  .desk-body main[data-view=overview] :not(.desk-metrics)>.shadow-xs {box-shadow:0 3px 9px #51132105}
+  .desk-records thead {background:#f9f5ed;color:#603c41}
+  .desk-records tbody tr:hover {background:#fff9ee}
+  .desk-records tbody td {font-size:13px}
+  .desk-body main input[type=search] {min-height:42px}
+}
+@media screen and (max-width:1199px) {
+  .desk-find :is(span,kbd),.desk-sub {display:none}
+  .desk-body>header {height:66px}
+}
+@media screen and (max-width:767px) {
+  .desk-body>header {height:auto;min-height:66px;padding:9px 12px;gap:6px}
+  .desk-body>header>div {gap:5px}
+  .desk-body>header h1 {font-size:16px;overflow-wrap:anywhere}
+  .desk-body>header :is(button,a) {padding:0;width:35px;flex-shrink:0;justify-content:center;display:flex;align-items:center}
+  .desk-body>header :is(button,a) span {display:none}
+  .desk-body>main {padding:14px 11px 100px}
+  .desk-metrics>div {padding:14px 12px;border-bottom:1px solid #ffffff24}
+  .desk-metrics>div>div>span:first-child {font-size:10px;letter-spacing:.02em}
+  .desk-metrics>div>div>span:last-child {width:23px;height:23px;flex-shrink:0}
+  .desk-metrics>div>span:last-child {font-size:11px}
+  .desk-metrics>div>span:first-of-type {font-size:24px}
+  .desk-records,.desk-records thead,.desk-records tbody {display:block;width:100%}
+  .desk-records th:not(:first-child) {display:none}
+  .desk-records th:first-child {width:auto;display:flex;align-items:center;gap:10px}
+  .desk-records th:first-child:after {content:'Select all visible'}
+  .desk-records tbody tr {display:grid;grid-template-columns:24px 1fr;gap:8px;padding:16px}
+  .desk-records tbody td {grid-column:2;padding:0;text-align:left;min-width:0;overflow-wrap:anywhere;white-space:normal}
+  .desk-records tbody td:first-child {grid-column:1;grid-row:1}
+  .desk-records tbody td[colspan] {grid-column:1/-1}
+  .desk-records tbody td:last-child>div {justify-content:flex-start;flex-wrap:wrap}
+  .desk-records tbody td :is(.truncate,.whitespace-nowrap) {white-space:normal;overflow-wrap:anywhere}
+  .desk-records td:nth-child(3)>:first-child {font-size:15px}
+  .desk-shell main :is(input,textarea,select) {font-size:16px}
+}
+@media screen and (max-width:359px) {
+  .desk-body>header :is(button,a) {width:31px}
+  .desk-metrics>div>div>span:last-child {display:none}
+}
+@media (prefers-reduced-motion:reduce) {
+  .desk-shell * {transition-duration:0s!important;animation-duration:0s!important}
+}

@@ -1,3 +1,4 @@
+import { parseFeeNumeric } from '../utils/etimsWorkbooks';
 import { useMemo, useState } from 'react';
 import { BarChart3, TrendingUp } from 'lucide-react';
 import type { AuditLogEntry, StoredDelegate, StoredSubmission } from '../types';
@@ -6,11 +7,6 @@ interface RevenueAnalyticsProps {
   delegates: StoredDelegate[];
   submissions: StoredSubmission[];
   auditEntries: AuditLogEntry[];
-}
-
-function parseFeeNumeric(feeAmount: string): number {
-  const digits = feeAmount.replace(/[^0-9]/g, '');
-  return digits ? parseInt(digits, 10) : 0;
 }
 
 const CATEGORY_BUCKETS: {
@@ -60,7 +56,7 @@ export default function RevenueAnalytics({
 }: RevenueAnalyticsProps) {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  const { categoryRows, totalRevenue } = useMemo(() => {
+  const { categoryRows, totalRevenue, verifiedFees } = useMemo(() => {
     const totals = new Map<string, number>();
     const counts = new Map<string, number>();
     for (const bucket of CATEGORY_BUCKETS) {
@@ -69,9 +65,11 @@ export default function RevenueAnalytics({
     }
 
     let grandTotal = 0;
+    let verifiedFees = 0;
     for (const del of delegates) {
       const fee = parseFeeNumeric(del.feeAmount);
       grandTotal += fee;
+      if(del.utrVerified) verifiedFees += fee;
       const bucket =
         CATEGORY_BUCKETS.find((b) => b.match(del.category || '', del.badge || '')) ||
         CATEGORY_BUCKETS[CATEGORY_BUCKETS.length - 1];
@@ -91,7 +89,7 @@ export default function RevenueAnalytics({
       };
     });
 
-    return { categoryRows: rows, totalRevenue: grandTotal };
+    return { categoryRows: rows, totalRevenue: grandTotal, verifiedFees };
   }, [delegates]);
 
   const { verifiedCount, totalCount, strokeDashoffset, circumference } = useMemo(() => {
@@ -187,10 +185,10 @@ export default function RevenueAnalytics({
 
   return (
     <section aria-label="Revenue analytics" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      {/* Left Card: Revenue by Category */}
+      {/* Left Card: Registration fees by category */}
       <div className="rounded-2xl border border-[#E7E0D6] bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="font-heading text-base font-bold text-[#1C1917]">Revenue by Category</h2>
+          <h2 className="font-heading text-base font-bold text-[#1C1917]">Registration fees by category</h2>
           <BarChart3 className="h-4 w-4 text-[#7B1123]" />
         </div>
 
@@ -199,7 +197,7 @@ export default function RevenueAnalytics({
         ) : (
           <div className="space-y-3.5">
             {categoryRows.map((row) => (
-              <div key={row.key} className="grid grid-cols-[96px_1fr_auto] items-center gap-3 text-xs">
+              <div key={row.key} className="grid grid-cols-[auto_1fr_auto] sm:grid-cols-[96px_1fr_auto] items-center gap-3 text-xs">
                 <span className="font-semibold text-[#1C1917] truncate">
                   {row.label} <span className="text-[#78716C] font-normal">&middot; {row.count}</span>
                 </span>
@@ -221,6 +219,10 @@ export default function RevenueAnalytics({
             ))}
           </div>
         )}
+        <dl className="mt-6 grid grid-cols-2 gap-3 border-t border-stone-200 pt-4 text-xs text-stone-600">
+          <div><dt>Verified fees</dt><dd className="mt-1 text-lg font-bold text-emerald-800">₹ {verifiedFees.toLocaleString('en-IN')}</dd></div>
+          <div><dt>Pending fees</dt><dd className="mt-1 text-lg font-bold text-amber-800">₹ {(totalRevenue-verifiedFees).toLocaleString('en-IN')}</dd></div>
+        </dl>
       </div>
 
       {/* Right Card: Verification Rate & Trends */}
@@ -288,7 +290,7 @@ export default function RevenueAnalytics({
           </div>
           {!sparkline.hasEnoughData ? (
             <div className="py-3 text-center text-xs text-[#57534E]">
-              Insufficient data for trend
+              The trend appears after submissions on two different days.
             </div>
           ) : (
             <div className="relative">
