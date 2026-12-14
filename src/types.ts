@@ -3,6 +3,7 @@ export type ReviewStatus = 'Submitted' | 'Plagiarism Check' | 'Under Review' | '
 export interface StoredSubmission {
   trackingId: string;
   authorName: string;
+  coAuthors?: string[];
   email: string;
   phone?: string;
   institution?: string;

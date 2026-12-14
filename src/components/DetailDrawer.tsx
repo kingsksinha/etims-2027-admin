@@ -135,6 +135,7 @@ export default function DetailDrawer({
                   Corresponding Author
                 </div>
                 <div className="font-bold text-sm text-[#1C1917]">{sub.authorName}</div>
+                {!!sub.coAuthors?.length && <p className="text-sm">Co-authors · {sub.coAuthors.join(', ')}</p>}
                 <div className="text-[#57534E]">{sub.institution || 'Not Provided'}</div>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
                   <a

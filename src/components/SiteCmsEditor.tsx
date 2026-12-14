@@ -64,6 +64,11 @@ export function resolvePortalState(
 }
 
 export interface SiteConfigData {
+  galleryList?: string;
+  speakerList?: string;
+  sessionList?: string;
+  publicationPolicy?: string;
+  refundPolicy?: string;
   announcementEnabled: boolean;
   announcementText: string;
   submissionsDemoMode: boolean;
@@ -209,7 +214,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
   hostDescription:
     'Established in 2007, Netaji Subhas Institute of Technology (NSIT) is located at Amhara, Bihta, approximately 30 km from Patna, Bihar. Spread over approximately 9.2 acres, the campus provides laboratories, workshops, a digital library, auditorium, hostels and sports facilities for rigorous academic exchange.',
   submissionNote:
-    'Manuscripts must be original, unpublished work formatted in IEEE two-column style (max 6 pages, PDF/DOCX up to 3 MB, abstract ~250–300 words).',
+    'Manuscripts must be original, unpublished work formatted in IEEE two-column style (max 6 pages, PDF/DOCX up to 3 MB, abstract 150–250 words).',
   plagiarismLimit: '15% similarity index (Turnitin / iThenticate)',
   timeline: [
     {
@@ -222,7 +227,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfigData = {
       milestone: 'Full Paper Submission Deadline',
       statusText: '30 Mar 2027',
       dateRaw: '2027-03-30',
-      note: 'Submission of original, unpublished full-length papers (abstract ~250–300 words)',
+      note: 'Submission of original, unpublished full-length papers (abstract 150–250 words)',
     },
     {
       milestone: 'Acceptance Notification',
@@ -519,6 +524,21 @@ export default function SiteCmsEditor({ onToast, onAuditRefresh }: SiteCmsEditor
             />
           </div>
 
+          <details className="rounded-xl border border-stone-200 p-4">
+            <summary className="cursor-pointer font-bold">Speakers, programme and policies</summary>
+            <p className="my-3 text-xs">Publish confirmed details only. Use one line per speaker or session, with fields separated by |. Leave blank to show pending information.</p>
+            {([
+              ['galleryList','Campus and event photos · Caption | HTTPS image URL'],
+              ['speakerList','Keynotes · Name | Role and institution | HTTPS photo URL (optional)'],
+              ['sessionList','Programme · Date and time (IST) | Session | Room (optional)'],
+              ['publicationPolicy','Publication, indexing and any separate charges'],
+              ['refundPolicy','Refunds, cancellation and paper rejection policy']
+            ] as const).map(([field,label])=><label key={field} className="mt-3 block text-sm">{label}
+              <textarea rows={3} maxLength={5000} value={config[field]||''}
+                onChange={e=>setConfig(c=>({...c,[field]:e.target.value}))}
+                className="mt-1 w-full rounded-xl border border-stone-300 p-3"/>
+            </label>)}
+          </details>
           <div className="grid gap-4 md:grid-cols-2">
             {(
               [
