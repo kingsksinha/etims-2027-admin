@@ -1,3 +1,5 @@
+import { TemplateEditor } from './TemplateEditor';
+import { CustomAward, type Design } from './CustomAward';
 import { useState } from 'react';
 import { Award, ExternalLink } from 'lucide-react';
 import type { StoredDelegate, StoredSubmission } from '../types';
@@ -12,6 +14,7 @@ export default function CertificateRegistry({
 }) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('All');
+  const [design,setDesign]=useState<Design|null>(null);
   const [selected, setSelected] = useState('');
   const key = (id: string, email: string) => JSON.stringify([id, email?.trim().toLowerCase()]);
   const manuscripts = new Map(submissions.map((s) => [key(s.trackingId, s.email), s]));
@@ -40,6 +43,7 @@ export default function CertificateRegistry({
   const control = 'rounded-xl border border-[#d9cdbd] bg-white px-4 py-3 text-sm';
   return (
     <div className="space-y-5">
+      <TemplateEditor onChange={setDesign} delegate={focus?.d}/>
       <div className="flex flex-wrap gap-2">
         {['All', 'Bulk eligible', 'Individual only', 'Issued', 'Payment pending', 'Revoked'].map((label) => (
           <button
@@ -94,6 +98,10 @@ export default function CertificateRegistry({
               <h2 className="font-heading text-xl">Certificate preview</h2>
               <span className="text-sm">{focus.state}</span>
             </div>
+            {focus.d.certificate?.templateId || (!focus.d.certificate && design) ?
+            <CustomAward key={focus.d.certificate?.id || focus.d.delegateId} award={focus.d.certificate || focus.d}
+              design={focus.d.certificate ? undefined : design || undefined}
+              endpoint={'/api/delegates?template='+focus.d.certificate?.templateId}/> :
             <div className="my-5 break-words border-4 border-double border-[#b79045] bg-[#fffbef] px-4 py-7 text-center text-[#581227]">
               <img src="/assets/etims-logo.png" alt="" className="mx-auto mb-3 size-14" />
               <p className="text-sm">ETIMS 2027 · NSIT Bihta</p>
@@ -111,7 +119,7 @@ export default function CertificateRegistry({
                   : 'Preview only · Not valid'}
               </p>
               <p className="mt-1 break-all font-mono text-xs">{focus.d.certificate?.id}</p>
-            </div>
+            </div>}
             <p className="mb-4 break-words text-sm">
               {focus.paper?.paperTitle ||
                 'No linked manuscript. Individual issuance requires verified payment.'}
