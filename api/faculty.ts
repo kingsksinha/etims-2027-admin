@@ -3,12 +3,13 @@ import {
   KV_FACULTY_KEY,
   appendKvAuditEntry,
   deleteKvItem,
+  getActiveSession,
   getClientIp,
-  getSession,
   hashPassword,
   hasKvConfig,
   listKvArray,
   patchKvItem,
+  revokeUserSessions,
   setAdminCors,
   type FacultyPermission,
 } from './_utils.js';
@@ -69,7 +70,7 @@ export default async function handler(req: any, res: any) {
   setAdminCors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
 
-  const session = getSession(req);
+  const session = await getActiveSession(req);
   if (!session) {
     return res.status(401).json({ success: false, message: 'Unauthorized' });
   }
@@ -189,6 +190,10 @@ export default async function handler(req: any, res: any) {
         return res.status(404).json({ success: false, message: 'Faculty record not found.' });
       }
 
+      if (patch.active === false || patch.passwordHash || patch.permissions) {
+        await revokeUserSessions(updated.email);
+      }
+
       await appendKvAuditEntry({
         id: crypto.randomUUID(),
         timestamp: new Date().toISOString(),
@@ -211,11 +216,15 @@ export default async function handler(req: any, res: any) {
       }
 
       let removed = false;
+      let targetEmail = '';
       if (hasKvConfig()) {
+        const list = await listKvArray(KV_FACULTY_KEY);
+        targetEmail = String(list.find((f: any) => f.id === id)?.email || '');
         removed = await deleteKvItem(KV_FACULTY_KEY, 'id', id);
       } else {
         const idx = LOCAL_FACULTY_FALLBACK.findIndex((f) => f.id === id);
         if (idx >= 0) {
+          targetEmail = LOCAL_FACULTY_FALLBACK[idx].email || '';
           LOCAL_FACULTY_FALLBACK.splice(idx, 1);
           removed = true;
         }
@@ -223,6 +232,9 @@ export default async function handler(req: any, res: any) {
 
       if (!removed) {
         return res.status(404).json({ success: false, message: 'Faculty record not found.' });
+      }
+      if (targetEmail) {
+        await revokeUserSessions(targetEmail);
       }
 
       await appendKvAuditEntry({

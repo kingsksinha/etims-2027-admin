@@ -1,6 +1,6 @@
 import { getEmailLogs } from '../../_emailLogs.js';
 import { hasEmailLogAccess, retryEmailLogEntry } from '../../_emailRetry.js';
-import { getSession, setAdminCors } from '../../_utils.js';
+import { getActiveSession, setAdminCors } from '../../_utils.js';
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -13,7 +13,7 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const session = getSession(req);
+  const session = await getActiveSession(req);
   if (!session) {
     res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
     return;

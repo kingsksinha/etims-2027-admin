@@ -4,7 +4,7 @@ import {
   deleteKvItem,
   getKvObject,
   setKvObject,
-  getSession,
+  getActiveSession,
   hasKvConfig,
   KV_DELEGATES_KEY,
   KV_SUBMISSIONS_KEY,
@@ -33,7 +33,7 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const session = getSession(req);
+  const session = await getActiveSession(req);
   if (!session) {
     res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
     return;

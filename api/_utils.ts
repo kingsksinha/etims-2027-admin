@@ -16,6 +16,8 @@ export interface SessionPayload {
   name?: string;
   isSuperAdmin?: boolean;
   permissions?: string[];
+  jti?: string;
+  iat?: number;
   exp?: number;
 }
 
@@ -74,12 +76,13 @@ function base64UrlDecode(input: string): string {
 }
 
 export function signJwt(
-  payload: Omit<SessionPayload, 'exp'>,
+  payload: Omit<SessionPayload, 'exp' | 'iat' | 'jti'>,
   ttlSeconds = 60 * 60 * 8
 ): string {
   const header = base64UrlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
   const now = Math.floor(Date.now() / 1000);
-  const body = base64UrlEncode(JSON.stringify({ ...payload, iat: now, exp: now + ttlSeconds }));
+  const jti = crypto.randomUUID();
+  const body = base64UrlEncode(JSON.stringify({ ...payload, jti, iat: now, exp: now + ttlSeconds }));
   const sig = crypto
     .createHmac('sha256', getJwtSecret())
     .update(`${header}.${body}`)
@@ -126,6 +129,68 @@ export function getSession(req: any): SessionPayload | null {
   const token = cookieToken || bearerToken;
   if (!token) return null;
   return verifyJwt(token);
+}
+
+const LOCAL_REVOKED_JTIS = new Map<string, number>();
+const LOCAL_REVOKED_USERS = new Map<string, number>();
+
+export async function revokeJwt(session: SessionPayload | null): Promise<void> {
+  if (!session?.jti) return;
+  const now = Math.floor(Date.now() / 1000);
+  const ttlSec = Math.max(60, (session.exp || now + 28800) - now);
+  if (!hasKvConfig()) {
+    LOCAL_REVOKED_JTIS.set(session.jti, now + ttlSec);
+    return;
+  }
+  await kvRequest(`/set/${encodeURIComponent(`etims2027:revoked_jti:${session.jti}`)}?EX=${ttlSec}`, {
+    method: 'POST',
+    body: JSON.stringify(1),
+  }).catch(() => {});
+}
+
+export async function revokeUserSessions(email: string): Promise<void> {
+  const norm = String(email || '').trim().toLowerCase();
+  if (!norm) return;
+  const now = Math.floor(Date.now() / 1000);
+  if (!hasKvConfig()) {
+    LOCAL_REVOKED_USERS.set(norm, now);
+    return;
+  }
+  await kvRequest(`/set/${encodeURIComponent(`etims2027:revoked_user_before:${norm}`)}?EX=${60 * 60 * 8}`, {
+    method: 'POST',
+    body: JSON.stringify(now),
+  }).catch(() => {});
+}
+
+export async function getActiveSession(req: any): Promise<SessionPayload | null> {
+  const session = getSession(req);
+  if (!session) return null;
+  const email = String(session.email || '').trim().toLowerCase();
+  const iat = Number(session.iat || 0);
+
+  if (!hasKvConfig()) {
+    if (session.jti && (LOCAL_REVOKED_JTIS.get(session.jti) || 0) > Math.floor(Date.now() / 1000)) {
+      return null;
+    }
+    const revokedBefore = LOCAL_REVOKED_USERS.get(email) || 0;
+    if (revokedBefore > 0 && iat <= revokedBefore) return null;
+    return session;
+  }
+
+  try {
+    const cmds: any[] = [['GET', `etims2027:revoked_user_before:${email}`]];
+    if (session.jti) cmds.push(['GET', `etims2027:revoked_jti:${session.jti}`]);
+    const reply = await kvRequest('/pipeline', {
+      method: 'POST',
+      body: JSON.stringify(cmds),
+    });
+    const userBefore = Number(reply?.[0]?.result || 0);
+    if (userBefore > 0 && iat <= userBefore) return null;
+    if (session.jti && reply?.[1]?.result) return null;
+  } catch {
+    // Allow valid signed JWT if Redis is momentarily unavailable
+  }
+  return session;
 }
 
 export function setAdminCors(req: any, res: any): void {

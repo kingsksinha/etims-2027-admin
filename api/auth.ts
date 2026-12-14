@@ -4,12 +4,14 @@ import {
   KV_FACULTY_KEY,
   checkLoginRateLimit,
   clearFailedLogins,
+  getActiveSession,
   getClientIp,
   getSession,
   isProductionEnv,
   listKvArray,
   patchKvItem,
   recordFailedLogin,
+  revokeJwt,
   setAdminCors,
   signJwt,
   verifyPasswordHash,
@@ -49,7 +51,7 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method === 'GET') {
-    const session = getSession(req);
+    const session = await getActiveSession(req);
     if (!session) {
       res.status(401).json({ authenticated: false, message: 'Not authenticated' });
       return;
@@ -187,6 +189,8 @@ export default async function handler(req: any, res: any) {
   }
 
   if (req.method === 'DELETE') {
+    const session = getSession(req);
+    if (session) await revokeJwt(session);
     res.setHeader(
       'Set-Cookie',
       `${COOKIE_NAME}=; HttpOnly; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Strict${isProd ? '; Secure' : ''}`

@@ -1,4 +1,4 @@
-import { getKvObject, getSession, setAdminCors } from './_utils.js';
+import { getActiveSession, getKvObject, setAdminCors } from './_utils.js';
 
 const SAFE_MIME_TYPES = new Set([
   'application/pdf',
@@ -14,7 +14,7 @@ export default async function handler(req: any, res: any) {
   setAdminCors(req, res);
   if (req.method === 'OPTIONS') return res.status(204).end();
 
-  const session = getSession(req);
+  const session = await getActiveSession(req);
   if (!session) {
     return res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
   }

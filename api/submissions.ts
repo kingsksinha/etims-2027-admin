@@ -1,7 +1,7 @@
 import { sendPlagiarismResultEmail } from './_plagiarismMail.js';
 import {
   deleteKvItem,
-  getSession,
+  getActiveSession,
   hasKvConfig,
   KV_SUBMISSIONS_KEY,
   mutateCollection,
@@ -20,7 +20,7 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  const session = getSession(req);
+  const session = await getActiveSession(req);
   if (!session) {
     res.status(401).json({ success: false, message: 'Unauthorized Secretariat access.' });
     return;
