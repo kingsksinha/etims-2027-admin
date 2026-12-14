@@ -20,6 +20,7 @@ export interface StoredSubmission {
 }
 
 export interface StoredDelegate {
+  certificate?: {id:string; issuedAt:string; revokedAt?:string; fullName:string; institution:string};
   delegateId: string;
   fullName: string;
   email: string;

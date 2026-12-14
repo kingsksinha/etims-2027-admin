@@ -121,6 +121,7 @@ export default function LoginScreen({ onSuccess }: LoginScreenProps) {
             <span>{submitting ? 'Signing In...' : 'Unlock Secretariat Console'}</span>
           </button>
         </form>
+        <a href="/demo" className="mt-5 block text-center text-sm font-semibold text-[#74152c] underline underline-offset-4">Presentation mode · sample records</a>
       </div>
     </div>
   );

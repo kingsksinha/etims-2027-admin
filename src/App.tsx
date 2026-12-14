@@ -1307,6 +1307,10 @@ export default function App() {
       {/* Slide-out Record Detail Drawer */}
       <DetailDrawer
         record={detailRecord}
+        onCertificate={isSuperAdmin ? updated=>{
+          setDelegates(rows=>rows.map(d=>d.delegateId===updated.delegateId?updated:d));
+          logAudit(updated.certificate?.revokedAt?'Certificate revoked':'Certificate issued',updated.delegateId,'Participation certificate');
+        }:undefined}
         type={detailTarget?.type || null}
         onClose={() => setDetailTarget(null)}
         onSetStatus={handleSetSubmissionStatus}

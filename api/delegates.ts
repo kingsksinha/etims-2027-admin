@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { sendDelegateReceiptEmail } from './_delegateMail.js';
 import {
   deleteKvItem,
@@ -132,6 +133,29 @@ export default async function handler(req: any, res: any) {
 
     if (req.method === 'POST') {
       const { action, delegateId } = req.body || {};
+      if (action === 'issue_certificate' || action === 'revoke_certificate') {
+        if (!session.isSuperAdmin) return res.status(403).json({success:false,message:'Super admin access required.'});
+        const issue = action === 'issue_certificate';
+        const result = await mutateCollection<{error?:string; updated?:any}>(KV_DELEGATES_KEY, rows=>{
+          const item = rows.find(d=>d.delegateId===delegateId);
+          if(!item || !delegateId || (item.certificate?.id ?? '') !== req.body.expectedId || item.registeredAt !== req.body.registeredAt)
+            return {result:{error:'Registration changed. Sync and try again.'}};
+          const active = item.certificate && !item.certificate.revokedAt;
+          if(issue && (!item.utrVerified || !(item.checkedInDay1 || item.checkedInDay2)))
+            return {result:{error:'Verified payment and attendance are required.'}};
+          if(issue ? active : !active) return {result:{error:'Certificate status changed. Sync and try again.'}};
+          const at = new Date().toISOString();
+          item.certificate = issue ? {
+            id:'ET27-'+randomBytes(16).toString('hex').toUpperCase(),issuedAt:at,
+            fullName:item.fullName,institution:item.institution
+          } : {...item.certificate,revokedAt:at};
+          item.certificateHistory = [...(item.certificateHistory||[]),{id:item.certificate.id,action,by:session.email,at}];
+          return {next:rows,result:{updated:item}};
+        });
+        if(result.error)return res.status(409).json({success:false,message:result.error});
+        return res.status(200).json({success:true,delegate:result.updated});
+      }
+
       if (action === 'audit_photos') {
         const allDelegates = await listKvArray(KV_DELEGATES_KEY);
         const flaggedIds: string[] = [];

@@ -1,13 +1,14 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/index.css';
-import App from './App';
+import {lazy,Suspense} from 'react';
+const App = location.pathname.replace(/\/+$/, '')==='/demo' ? lazy(()=>import('./Presentation')) : lazy(()=>import('./App'));
 import { ToastProvider } from './context/ToastContext';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ToastProvider>
+    <Suspense fallback={null}><ToastProvider>
       <App />
-    </ToastProvider>
+    </ToastProvider></Suspense>
   </StrictMode>
 );

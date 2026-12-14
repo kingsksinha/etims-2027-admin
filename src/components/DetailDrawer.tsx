@@ -18,6 +18,7 @@ import { printDelegatePass, printSubmissionPass } from '../utils/printPass';
 import type { ReviewStatus, StoredDelegate, StoredSubmission } from '../types';
 
 interface DetailDrawerProps {
+  onCertificate?: (updated:StoredDelegate)=>void;
   record: StoredSubmission | StoredDelegate | null;
   type: 'submission' | 'delegate' | null;
   onClose: () => void;
@@ -42,8 +43,10 @@ export default function DetailDrawer({
   onSaveSimilarity,
   onToggleUtr,
   onDelete,
+  onCertificate,
 }: DetailDrawerProps) {
   const { addToast } = useToast();
+  const [savingCertificate,setSavingCertificate]=useState(false);
   const [sendingEmail, setSendingEmail] = useState(false);
   const [simInput, setSimInput] = useState('');
   const [savingSim, setSavingSim] = useState(false);
@@ -206,6 +209,28 @@ export default function DetailDrawer({
                 <h3 className="font-heading text-xl font-black text-[#1C1917]">{del.fullName}</h3>
                 <p className="text-xs text-[#57534E]">{del.category}</p>
               </div>
+              {onCertificate && <section className="rounded-xl border border-[#dbc79a] bg-[#fffaf1] p-4 text-sm">
+                <h3 className="font-bold text-[#641427]">Participation certificate</h3>
+                <p className="my-2 break-all text-xs">{del.certificate?.id || 'Requires verified payment and at least one day of attendance.'}</p>
+                {del.certificate && <p className="mb-3">{del.certificate.revokedAt?'Revoked':!del.utrVerified||!(del.checkedInDay1||del.checkedInDay2)?'Inactive until payment and attendance are verified':'Issued · available in My ETIMS'}</p>}
+                <button type="button" className="rounded-lg bg-[#641427] px-4 py-2 font-semibold text-white disabled:opacity-40"
+                  disabled={savingCertificate||(!(del.certificate&&!del.certificate.revokedAt)&&(!del.utrVerified||!(del.checkedInDay1||del.checkedInDay2)))}
+                  onClick={async()=>{
+                    const revoke=!!del.certificate&&!del.certificate.revokedAt;
+                    if(!window.confirm((revoke?'Revoke':'Issue')+' the participation certificate for '+del.fullName+' ('+del.delegateId+')?'))return;
+                    setSavingCertificate(true);
+                    try{
+                      const res=await fetch('/api/delegates',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+                        action:revoke?'revoke_certificate':'issue_certificate',delegateId:del.delegateId,expectedId:del.certificate?.id||'',registeredAt:del.registeredAt
+                      })});
+                      const data=await res.json();
+                      if(!res.ok||!data.delegate)throw new Error(data.message||'Sync and retry.');
+                      onCertificate(data.delegate);
+                      addToast(revoke?'Certificate revoked':'Certificate issued','success');
+                    }catch(e){addToast(e instanceof Error?e.message:'Sync and retry.','error')}
+                    finally{setSavingCertificate(false)}
+                  }}>{savingCertificate?'Saving…':del.certificate&&!del.certificate.revokedAt?'Revoke certificate':'Issue certificate'}</button>
+              </section>}
 
               <div className="rounded-xl border border-[#E7E0D6] bg-[#FAF8F5] p-4 space-y-2">
                 <div className="flex items-center justify-between gap-2">
