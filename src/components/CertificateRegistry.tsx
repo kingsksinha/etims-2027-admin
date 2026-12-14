@@ -1,8 +1,39 @@
 import { TemplateEditor } from './TemplateEditor';
 import { CustomAward, type Design } from './CustomAward';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Award, ExternalLink } from 'lucide-react';
+import QRCode from 'qrcode';
 import type { StoredDelegate, StoredSubmission } from '../types';
+
+function PreviewQrSvg({ url }: { url: string }) {
+  const { size, rects } = useMemo(() => {
+    const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
+    const modules = qr.modules;
+    const n = modules.size;
+    const out: string[] = [];
+    for (let r = 0; r < n; r += 1) {
+      for (let c = 0; c < n; c += 1) {
+        if (modules.get(r, c)) {
+          out.push(`M${c + 2},${r + 2}h1v1h-1z`);
+        }
+      }
+    }
+    return { size: n + 4, rects: out.join('') };
+  }, [url]);
+
+  return (
+    <svg
+      viewBox={`0 0 ${size} ${size}`}
+      className="size-16 shrink-0 rounded bg-white p-0.5 border border-[#e5d8c8]"
+      shapeRendering="crispEdges"
+      role="img"
+      aria-label="Certificate verification QR code"
+    >
+      <rect width={size} height={size} fill="#ffffff" />
+      <path d={rects} fill="#1c1917" />
+    </svg>
+  );
+}
 export default function CertificateRegistry({
   delegates,
   submissions,
@@ -102,23 +133,61 @@ export default function CertificateRegistry({
             <CustomAward key={focus.d.certificate?.id || focus.d.delegateId} award={focus.d.certificate || focus.d}
               design={focus.d.certificate ? undefined : design || undefined}
               endpoint={'/api/delegates?template='+focus.d.certificate?.templateId}/> :
-            <div className="my-5 break-words border-4 border-double border-[#b79045] bg-[#fffbef] px-4 py-7 text-center text-[#581227]">
-              <img src="/assets/etims-logo.png" alt="" className="mx-auto mb-3 size-14" />
-              <p className="text-sm">ETIMS 2027 · NSIT Bihta</p>
-              <h3 className="my-4 font-heading text-xl">Certificate of Participation</h3>
-              <p className="font-heading text-2xl italic">
+            <div className="my-5 break-words border-4 border-double border-[#b79045] bg-[#fffbef] px-5 py-6 text-center text-[#581227]">
+              <div className="flex items-center justify-center gap-3 font-heading text-lg font-extrabold tracking-wide text-[#581227]">
+                <img src="/assets/nsit-seal.png" alt="NSIT" className="size-10 object-contain" />
+                <span>ETIMS 2027</span>
+                <img src="/assets/etims-logo.png" alt="ETIMS" className="size-10 object-contain" />
+              </div>
+              <p className="mt-1 text-xs text-[#78182c]">
+                Netaji Subhas Institute of Technology &middot; Bihta, Patna
+              </p>
+              <h3 className="my-3.5 font-heading text-xl font-bold">Certificate of Participation</h3>
+              <p className="text-xs text-[#57534e]">This certifies that</p>
+              <p className="mt-1 font-heading text-2xl font-extrabold text-[#581227]">
                 {focus.d.certificate?.fullName || focus.d.fullName}
               </p>
-              <p className="mt-2 text-sm">{focus.d.certificate?.institution || focus.d.institution}</p>
-              <p className="mt-5 text-xs font-bold">
-                {focus.state === 'Issued'
-                  ? 'Issued ' +
-                    new Date(focus.d.certificate!.issuedAt).toLocaleDateString('en-IN', {
-                      timeZone: 'Asia/Kolkata',
-                    })
-                  : 'Preview only · Not valid'}
+              <p className="mt-1 text-sm font-medium text-[#581227]">
+                {focus.d.certificate?.institution || focus.d.institution}
               </p>
-              <p className="mt-1 break-all font-mono text-xs">{focus.d.certificate?.id}</p>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#57534e]">
+                participated in the National Conference on Emerging Technologies, Innovation and Multidisciplinary Studies.
+              </p>
+              <div className="mt-5 flex items-end justify-between gap-3 border-t border-[#e5d8c8] pt-3.5 text-left">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold">
+                    {focus.state === 'Issued'
+                      ? 'Issued ' +
+                        new Date(focus.d.certificate!.issuedAt).toLocaleDateString('en-GB', {
+                          dateStyle: 'long',
+                          timeZone: 'Asia/Kolkata',
+                        })
+                      : 'Preview only · Not valid'}
+                  </p>
+                  {focus.d.certificate?.id && (
+                    <>
+                      <code className="mt-0.5 block break-all font-mono text-[10.5px]">
+                        {focus.d.certificate.id}
+                      </code>
+                      <p className="mt-0.5 text-[10.5px] text-[#78182c]">
+                        Verify at etims--2027.vercel.app/certificate
+                      </p>
+                    </>
+                  )}
+                </div>
+                {focus.state === 'Issued' && focus.d.certificate?.id ? (
+                  <PreviewQrSvg
+                    url={
+                      'https://etims--2027.vercel.app/certificate?id=' +
+                      encodeURIComponent(focus.d.certificate.id)
+                    }
+                  />
+                ) : (
+                  <span className="rounded border border-[#b79045] px-2 py-0.5 font-mono text-[10px] font-bold uppercase text-[#78182c]">
+                    Sample
+                  </span>
+                )}
+              </div>
             </div>}
             <p className="mb-4 break-words text-sm">
               {focus.paper?.paperTitle ||
