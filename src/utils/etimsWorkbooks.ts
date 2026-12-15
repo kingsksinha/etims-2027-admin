@@ -11,6 +11,10 @@ function countWords(text?: string): number {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
+export function accommodationResponse(d: StoredDelegate): string {
+  return d.accommodationRequested === true ? 'Yes' : d.accommodationRequested === false ? 'No' : 'No response';
+}
+
 export function exportDelegatesExcel(filename: string, delegates: StoredDelegate[]): void {
   const verifiedCount = delegates.filter((d) => d.utrVerified).length;
   const pendingCount = delegates.length - verifiedCount;
@@ -41,10 +45,11 @@ export function exportDelegatesExcel(filename: string, delegates: StoredDelegate
     d.checkedInDay1 ? 'Yes' : 'No',
     d.checkedInDay2 ? 'Yes' : 'No',
     d.registeredAt,
+    accommodationResponse(d),
   ]);
 
   const lastRow = Math.max(5, delegates.length + 4);
-  const totalsRow: ExcelCellInput[] = Array.from({ length: 17 }, () => '');
+  const totalsRow: ExcelCellInput[] = Array.from({ length: 18 }, () => '');
   totalsRow[0] = 'TOTAL';
   totalsRow[1] = `${delegates.length} Delegates`;
   totalsRow[4] = delegates.length > 0 ? { formula: `SUM(E5:E${lastRow})`, currency: true } : { value: 0, currency: true };
@@ -74,11 +79,12 @@ export function exportDelegatesExcel(filename: string, delegates: StoredDelegate
       'Day 1 Check-In',
       'Day 2 Check-In',
       'Registered At',
+      'Accommodation Requested',
     ],
     rows: delegateRows,
     totalsRow,
     currencyColumns: [4],
-    statusColumns: [9, 12, 14, 15],
+    statusColumns: [9, 12, 14, 15, 17],
   };
 
   // Category breakdown for Summary sheet
@@ -106,6 +112,7 @@ export function exportDelegatesExcel(filename: string, delegates: StoredDelegate
     ['Gross Registration Tariff', delegates.length, 'Verified + Pending combined', { value: grossRevenue, currency: true }],
     ['Day 1 Check-Ins', day1Count, '23 July 2027 attendance', ''],
     ['Day 2 Check-Ins', day2Count, '24 July 2027 attendance', ''],
+    ['Accommodation Requested', delegates.filter(d => d.accommodationRequested === true).length, 'Yes responses only', ''],
     ['', '', '', ''],
     ['CATEGORY BREAKDOWN', 'Delegates', 'Verified', 'Verified Revenue (INR)'],
     ...Array.from(byCategory.entries()).map(([cat, stats]): ExcelCellInput[] => [

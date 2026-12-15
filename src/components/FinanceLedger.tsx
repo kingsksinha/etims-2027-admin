@@ -2,7 +2,7 @@
 import type { StoredDelegate as Delegate } from '../types';
 import { downloadExcelWorkbook } from '../utils/excelExport';
 import { detectDuplicateUtrs, normalizeUtr } from '../utils/utrDedup';
-import { parseFeeNumeric } from '../utils/etimsWorkbooks';
+import { accommodationResponse, parseFeeNumeric } from '../utils/etimsWorkbooks';
 import { sendDelegatePassEmail } from '../utils/apiClient';
 import { guardedFetch } from '../utils/apiGuard';
 
@@ -133,6 +133,7 @@ export default function FinanceLedger({
           'Verification day',
           'Reason',
           'Receipt',
+          'Accommodation Requested',
         ],
         rows: rows.map((d) => [
           d.delegateId,
@@ -148,6 +149,7 @@ export default function FinanceLedger({
           collected(d),
           d.rejectionReason,
           d.utrVerified ? 'RCPT-' + d.delegateId.replace(/^ETIMS27-/, '') : '',
+          accommodationResponse(d),
         ]),
       },
       ...[categories, daily].map((groups, i) => ({
