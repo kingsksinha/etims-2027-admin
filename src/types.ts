@@ -21,6 +21,7 @@ export interface StoredSubmission {
 }
 
 export interface StoredDelegate {
+  accommodationRequested?: boolean;
   certificate?: {id:string; templateId?:string; issuedAt:string; revokedAt?:string; fullName:string; institution:string};
   delegateId: string;
   fullName: string;

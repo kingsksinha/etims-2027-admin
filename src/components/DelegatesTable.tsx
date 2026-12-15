@@ -7,13 +7,14 @@ import { normalizeUtr } from '../utils/utrDedup';
 import TableCheckbox from './TableCheckbox';
 import type { StoredDelegate } from '../types';
 
-type DelegateFilter = 'All' | 'Verified' | 'Pending UTR' | 'Email Verified';
+type DelegateFilter = 'All' | 'Verified' | 'Pending UTR' | 'Email Verified' | 'Accommodation requested';
 
 const DELEGATE_FILTERS: { label: DelegateFilter; param: string }[] = [
   { label: 'All', param: 'all' },
   { label: 'Verified', param: 'verified' },
   { label: 'Pending UTR', param: 'pending' },
   { label: 'Email Verified', param: 'email-verified' },
+  { label: 'Accommodation requested', param: 'accommodation' },
 ];
 
 function getInitialDelegateFilter(): DelegateFilter {
@@ -75,6 +76,7 @@ export default function DelegatesTable({
       Verified: verified,
       'Pending UTR': pending,
       'Email Verified': emailVerified,
+      'Accommodation requested': delegates.filter(d => d.accommodationRequested === true).length,
     };
   }, [delegates]);
 
@@ -85,6 +87,7 @@ export default function DelegatesTable({
       if (activeFilter === 'Verified' && !isVerified) return false;
       if (activeFilter === 'Pending UTR' && isVerified) return false;
       if (activeFilter === 'Email Verified' && !d.emailVerified) return false;
+      if (activeFilter === 'Accommodation requested' && d.accommodationRequested !== true) return false;
       if (!q) return true;
       return (
         d.delegateId.toLowerCase().includes(q) ||
@@ -125,7 +128,7 @@ export default function DelegatesTable({
           />
         </div>
 
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter delegates by UTR status">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter delegates">
           {DELEGATE_FILTERS.map(({ label }) => {
             const active = activeFilter === label;
             return (
@@ -207,6 +210,9 @@ export default function DelegatesTable({
                     <td className="px-4 py-3.5">
                       <div className="font-bold text-[#1C1917]">{del.fullName}</div>
                       <div className="text-[11px] text-[#57534E]">{del.institution}</div>
+                      <div className="text-[11px] text-[#69142a]">
+                        Accommodation · {del.accommodationRequested == null ? 'No response' : del.accommodationRequested ? 'Requested' : 'Not needed'}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       {del.emailVerified ? (
