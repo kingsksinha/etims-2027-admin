@@ -1,4 +1,4 @@
-import { sendPlagiarismResultEmail } from './_plagiarismMail.js';
+import { sendPlagiarismResultEmail, sendReviewStageEmail } from './_plagiarismMail.js';
 import {
   deleteKvItem,
   getActiveSession,
@@ -6,7 +6,6 @@ import {
   KV_SUBMISSIONS_KEY,
   mutateCollection,
   listKvArray,
-  patchKvItem,
   setAdminCors,
 } from './_utils.js';
 
@@ -80,19 +79,37 @@ export default async function handler(req: any, res: any) {
         return;
       }
 
-      const updated = await patchKvItem(KV_SUBMISSIONS_KEY, 'trackingId', cleanId, patch);
+      // Only send after the successful write. Redis can retry the mutation callback.
+      const saved = await mutateCollection<{ updated: any; changed: boolean } | null>(KV_SUBMISSIONS_KEY, rows => {
+        const index = rows.findIndex(row => row.trackingId === cleanId);
+        if (index < 0) return { result: null };
+        const previous = rows[index];
+        const changed = patch.reviewStatus !== undefined && (previous.reviewStatus || 'Submitted') !== patch.reviewStatus;
+        if (!changed && similarityScore === undefined) return { result: { updated: previous, changed } };
+        const updated = { ...previous, ...patch };
+        rows[index] = updated;
+        return { next: rows, result: { updated, changed } };
+      });
+      if (!saved) return res.status(404).json({ success: false, message: 'Manuscript not found.' });
+      const { updated, changed } = saved;
+      let statusEmail: 'sent' | 'failed' | 'unchanged' = 'unchanged';
       let plagiarismEmailSent = false;
       if (updated && typeof patch.similarityScore === 'number') {
         const mailRes = await sendPlagiarismResultEmail(updated, patch.similarityScore).catch(() => ({
           ok: false,
         }));
         plagiarismEmailSent = Boolean(mailRes.ok);
+        if (changed) statusEmail = mailRes.ok ? 'sent' : 'failed';
+      } else if (changed) {
+        const mail = await sendReviewStageEmail(updated).catch(() => ({ ok: false }));
+        statusEmail = mail.ok ? 'sent' : 'failed';
       }
       res.status(200).json({
         success: true,
         cloudSynced: hasKvConfig(),
         submission: updated,
         plagiarismEmailSent,
+        statusEmail,
       });
       return;
     }

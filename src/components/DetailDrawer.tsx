@@ -477,7 +477,7 @@ export default function DetailDrawer({
               )}
               <div className="space-y-1.5">
                 <div className="text-[10px] font-mono font-bold uppercase text-[#57534E]">
-                  Set Review Stage (Syncs Live to Public Tracker)
+                  Set review stage (updates tracker and emails author)
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
                   {REVIEW_STAGES.map((item) => {

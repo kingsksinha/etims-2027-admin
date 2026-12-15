@@ -315,24 +315,31 @@ export default function App() {
     }
   };
 
+  const savingStages = useRef(new Set<string>());
   const handleSetSubmissionStatus = async (trackingId: string, next: ReviewStatus) => {
     const existing = submissions.find((s) => s.trackingId === trackingId);
     const current: ReviewStatus = existing?.reviewStatus || 'Submitted';
     if (current === next) return;
-
-    const prevSubmissions = structuredClone(submissions);
+    if (bulkProcessing || savingStages.current.has(trackingId)) {
+      addToast('Wait for the current review update to finish.', 'info');
+      return;
+    }
+    savingStages.current.add(trackingId);
     setSubmissions((prev) =>
       prev.map((s) => (s.trackingId === trackingId ? { ...s, reviewStatus: next } : s))
     );
 
     try {
-      const ok = await patchSubmissionStatus(trackingId, next);
-      if (!ok) throw new Error('Server rejected status update');
-      addToast(`Manuscript ${trackingId} marked ${next}`, 'success');
+      const mail = await patchSubmissionStatus(trackingId, next);
+      const feedback = { sent: 'Author emailed', failed: 'Email failed. Check email logs.',
+        unchanged: 'Already at this stage. No email sent.', unknown: 'Email delivery unconfirmed' };
+      addToast(`${trackingId} · ${next} · ${feedback[mail]}`, mail === 'failed' ? 'error' : mail === 'sent' ? 'success' : 'info');
       logAudit(`Status changed to ${next}`, trackingId, `Previous: ${current}`);
     } catch {
-      setSubmissions(prevSubmissions);
-      addToast(`Failed to update status for ${trackingId}. Changes rolled back.`, 'error');
+      setSubmissions(prev => prev.map(s => s.trackingId === trackingId ? { ...s, reviewStatus: current } : s));
+      addToast(`Could not confirm the update for ${trackingId}. Sync to check its status.`, 'error');
+    } finally {
+      savingStages.current.delete(trackingId);
     }
   };
 
@@ -536,6 +543,10 @@ export default function App() {
   }, []);
 
   const handleBulkSubmissionStatus = async (status: ReviewStatus) => {
+    if (savingStages.current.size) {
+      addToast('Wait for the current review update to finish.', 'info');
+      return;
+    }
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     const prevSubmissions = structuredClone(submissions);
@@ -550,7 +561,7 @@ export default function App() {
       const results = await Promise.allSettled(ids.map((id) => patchSubmissionStatus(id, status)));
       const succeededIds = new Set<string>();
       results.forEach((r, idx) => {
-        if (r.status === 'fulfilled' && r.value) succeededIds.add(ids[idx]);
+        if (r.status === 'fulfilled') succeededIds.add(ids[idx]);
       });
 
       if (succeededIds.size === 0) {
@@ -569,6 +580,10 @@ export default function App() {
         } else {
           addToast(`✓ Updated ${succeededIds.size} of ${ids.length} records`, 'success');
         }
+        const sent = results.filter(r => r.status === 'fulfilled' && r.value === 'sent').length;
+        const skipped = results.filter(r => r.status === 'fulfilled' && r.value === 'unchanged').length;
+        const failed = succeededIds.size - sent - skipped;
+        addToast(`Author emails · ${sent} sent · ${skipped} unchanged · ${failed} failed or unconfirmed`, failed ? 'error' : 'info');
         logAudit(`Bulk status → ${status} (${succeededIds.size} records)`, 'BULK', `${succeededIds.size}/${ids.length} succeeded`);
         setSelectedIds(new Set());
         await loadAllData();

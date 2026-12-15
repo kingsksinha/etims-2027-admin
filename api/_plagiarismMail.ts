@@ -1,3 +1,4 @@
+import type { EmailLogEntry } from './_emailLogs.js';
 import { sendAndLogEmail, type SendAndLogEmailResult } from './_mailer.js';
 
 function escapeHtml(val: unknown): string {
@@ -8,9 +9,43 @@ function escapeHtml(val: unknown): string {
     .replace(/"/g, '&quot;');
 }
 
+const stageMessage: Record<string, string> = {
+  Submitted: 'Your paper is back at the submission stage. You can follow its progress in My ETIMS.',
+  'Plagiarism Check': 'Your paper is at the similarity screening stage. This update does not indicate a screening result.',
+  'Under Review': 'Your paper is under review. We will email you when its status changes.',
+  Accepted: 'Congratulations! Your paper has been accepted for ETIMS 2027. Please check My ETIMS for updates.',
+};
+
+export async function sendReviewStageEmail(submission: any, retryLog?: EmailLogEntry) {
+  const stage = submission.reviewStatus || 'Submitted';
+  const id = String(submission.trackingId);
+  const subject = `ETIMS 2027 | ${stage} | ${id}`;
+  if (!Object.hasOwn(stageMessage, stage) || (retryLog && retryLog.subject !== subject)) {
+    return { ok: false, error: 'The manuscript stage has changed. Refresh before retrying.' };
+  }
+  const html = `<div style="background:#faf8f5;padding:24px 12px;font:16px/1.6 Arial,sans-serif;color:#36272a">
+    <div style="max-width:560px;margin:auto;background:white;border:1px solid #eadfce">
+      <div style="background:#5c1324;color:#ffe1a0;padding:18px 24px;font-weight:bold">ETIMS 2027 · Manuscript update</div>
+      <div style="padding:24px">
+        Dear ${escapeHtml(submission.authorName || 'Author')},
+        <h2 style="color:#7b1123;margin:14px 0 6px">${escapeHtml(stage)}</h2>
+        <p>${stageMessage[stage]}</p>
+        <div style="padding:16px;background:#faf8f5;border-left:3px solid #bf982e">
+          <strong>${escapeHtml(submission.paperTitle)}</strong><br>
+          ${escapeHtml(submission.trackTitle)}<br>Tracking ID &nbsp; ${escapeHtml(id)}
+        </div>
+        <p><a href="https://etims--2027.vercel.app/dashboard" style="display:inline-block;background:#7b1123;color:white;padding:10px 18px;border-radius:6px;text-decoration:none">Open My ETIMS</a></p>
+        ETIMS 2027 Secretariat<br>Netaji Subhas Institute of Technology, Bihta, Patna
+      </div>
+    </div>
+  </div>`;
+  return sendAndLogEmail({ to: submission.email, subject, html, template: 'MANUSCRIPT_STATUS', passId: id, retryLog });
+}
+
 export async function sendPlagiarismResultEmail(
   submission: any,
-  similarityScore: number
+  similarityScore: number,
+  retryLog?: EmailLogEntry
 ): Promise<SendAndLogEmailResult> {
   const toEmail = String(submission?.email || '').trim().toLowerCase();
   const trackingId = String(submission?.trackingId || '').trim();
@@ -32,6 +67,7 @@ export async function sendPlagiarismResultEmail(
     ? `Plagiarism Screening Passed (${similarityScore}%) — ${trackingId} | ETIMS 2027`
     : `Plagiarism Screening Alert (${similarityScore}% — Revision Required) — ${trackingId} | ETIMS 2027`;
 
+  if (retryLog && retryLog.subject !== subject) return { ok: false, error: 'The similarity result has changed.' };
   const statusBg = passed ? '#ECFDF5' : '#FEF2F2';
   const statusBorder = passed ? '#A7F3D0' : '#FECACA';
   const statusColor = passed ? '#065F46' : '#991B1B';
@@ -143,5 +179,6 @@ export async function sendPlagiarismResultEmail(
     html,
     template: 'MANUSCRIPT_STATUS',
     passId: trackingId,
+    retryLog,
   });
 }

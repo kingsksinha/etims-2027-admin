@@ -245,7 +245,7 @@ export default function ManuscriptsTable({
               <th className="px-4 py-3">Tracking ID</th>
               <th className="px-4 py-3">Paper Title &amp; Track</th>
               <th className="px-4 py-3">Corresponding Author</th>
-              <th className="px-4 py-3">Review Stage (Click to Cycle)</th>
+              <th className="px-4 py-3">Review stage (click to cycle &amp; email)</th>
               <th className="px-5 py-3 text-right">Pass</th>
             </tr>
           </thead>

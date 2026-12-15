@@ -1,9 +1,11 @@
+import { sendReviewStageEmail, sendPlagiarismResultEmail } from './_plagiarismMail.js';
 import { sendCertificateEmail, sendDelegateReceiptEmail } from './_delegateMail.js';
 import type { EmailLogEntry } from './_emailLogs.js';
 import { sendAndLogEmail, type SendAndLogEmailResult } from './_mailer.js';
 import {
   KV_AUDIT_KEY,
   KV_DELEGATES_KEY,
+  KV_SUBMISSIONS_KEY,
   appendKvAuditEntry,
   getClientIp,
   listKvArray,
@@ -37,7 +39,15 @@ export async function retryEmailLogEntry(
 
   let result: SendAndLogEmailResult;
 
-  if (log.passId) {
+  if (log.template === 'MANUSCRIPT_STATUS') {
+    const paper = (await listKvArray(KV_SUBMISSIONS_KEY)).find(s => s.trackingId === log.passId);
+    if (!paper || targetEmail.toLowerCase() !== String(paper.email).trim().toLowerCase()) {
+      return { ok: false, error: 'Retry only to the corresponding author on file.' };
+    }
+    result = log.subject.startsWith('Plagiarism Screening ')
+      ? await sendPlagiarismResultEmail(paper, paper.similarityScore, log)
+      : await sendReviewStageEmail(paper, log);
+  } else if (log.passId) {
     const delegates = await listKvArray(KV_DELEGATES_KEY);
     let delegate = delegates.find(
       (d: any) => String(d?.delegateId || '').trim() === String(log.passId).trim()

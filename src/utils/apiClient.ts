@@ -219,14 +219,18 @@ export async function fetchCloudSubmissions(): Promise<{
 export async function patchSubmissionStatus(
   trackingId: string,
   reviewStatus: ReviewStatus
-): Promise<boolean> {
+): Promise<'sent' | 'failed' | 'unchanged' | 'unknown'> {
   const res = await guardedFetch('/api/submissions', {
+    timeoutMs: 15000,
     method: 'PATCH',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ trackingId, reviewStatus }),
   });
-  return res.ok;
+  if (!res.ok) throw new Error('Status update failed');
+  const data = await res.json();
+  if (!data.success) throw new Error('Status update failed');
+  return data.statusEmail ?? 'unknown';
 }
 
 export async function patchSubmissionSimilarity(
